@@ -4,9 +4,9 @@ Orquestador de una Software Factory con agentes Hermes. El estado vive fuera del
 en `~/.factory` (o `FACTORY_HOME`), y cada sesión es una máquina de estados con un log de
 eventos auditable.
 
-Estado actual: **M0, M1, M2, M3 y M4 completos**. El pipeline escribe specs, construye en un
-worktree, ejecuta CI, rehace rebase, abre un PR, lo revisa con un LLM, aplica el gate humano
-y lo marca listo. Falta Telegram y el endurecimiento final.
+Estado actual: **M0, M1, M2, M3, M4 y la TUI completos**. El pipeline escribe specs,
+construye en un worktree, ejecuta CI, rehace rebase, abre un PR, lo revisa con un LLM,
+aplica el gate humano y lo marca listo. Falta Telegram y el endurecimiento final.
 
 ## Requisitos
 
@@ -62,6 +62,10 @@ factoryctl resume --project demo --session <id> --stage building --reason "..."
 
 # tras mergear el PR en GitHub, cerrar la sesión
 factoryctl sync-pr --project demo --session <id>
+
+# dashboard de solo lectura
+factoryctl tui --project demo
+factoryctl tui --project demo --session <id>
 ```
 
 El flujo de M4 termina en `pr_opened`: el revisor LLM aprobó, el PR quedó listo y el gate
@@ -160,6 +164,23 @@ Artefactos por iteración: `reviews/code-<iteracion>.json`, `.raw.txt`, `.md` y
 `verdicts/<iteracion>.json`.
 
 PR de ejemplo ya revisado y listo: <https://github.com/Nesthings/factory-sandbox/pull/1>.
+
+## TUI
+
+```bash
+factoryctl tui --project sandbox
+factoryctl tui --project sandbox --session 20261027-180325-6731
+```
+
+![TUI de la Software Factory](docs/tui.svg)
+
+- **Brain** arriba a todo el ancho, con stack, ADRs, commit y versión.
+- Flujo horizontal: **Entrada → Spec Writer → Builder → [Seguridad / UX / UI / Código] →
+  Approver**.
+- Los cuatro revisores van apilados en una columna, en el orden pedido.
+- El color del borde indica el estado: verde OK, azul en curso, gris esperando, amarillo
+  pendiente de una fase futura, rojo bloqueado/fallo.
+- `r` refresca, `q` sale. La TUI es de solo lectura y refresca cada 2 segundos.
 
 ## Desarrollo
 

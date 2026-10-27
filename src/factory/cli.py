@@ -149,6 +149,21 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tui(args: argparse.Namespace) -> int:
+    from factory.tui import FactoryTUI
+
+    store = _store(args)
+    project, _settings = _load_project(store, args.project)
+    app = FactoryTUI(
+        store=store,
+        project=project,
+        session_id=args.session,
+        refresh_seconds=args.refresh,
+    )
+    app.run()
+    return 0
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     store = _store(args)
     project, settings = _load_project(store, args.project)
@@ -294,6 +309,12 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--project", required=True)
     publish.add_argument("--session", required=True)
     publish.set_defaults(func=cmd_publish)
+
+    tui = subparsers.add_parser("tui", help="open the read-only factory dashboard")
+    tui.add_argument("--project", required=True)
+    tui.add_argument("--session", default=None)
+    tui.add_argument("--refresh", type=float, default=2.0)
+    tui.set_defaults(func=cmd_tui)
 
     review = subparsers.add_parser(
         "review",
