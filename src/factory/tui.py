@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import ClassVar
 
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
-from textual.widgets import Footer, Header, Static
+from textual.screen import ModalScreen
+from textual.widget import Widget
+from textual.widgets import Footer, Header, Input, OptionList, Static
+from textual.widgets.option_list import Option
 
-from factory.config import ProjectConfig
+from factory.config import ProjectConfig, load_global, resolve_settings
+from factory.schemas import Request
+from factory.state import SessionState
 from factory.store import SessionStore
 from factory.tui_data import DashboardView, ModuleView, build_dashboard
 
@@ -33,9 +39,96 @@ REVIEWERS = (
 )
 
 
+@dataclass(frozen=True)
+class AgentOption:
+    key: str
+    module: str
+    label: str
+    model: str
+
+
+AGENTS = (
+    AgentOption("spec-writer", "spec", "Spec Writer", "kimi-k3.1-pro"),
+    AgentOption("builder", "builder", "Builder", "deepseek-v4-pro"),
+    AgentOption("code", "code", "Código", "glm-5.3"),
+    AgentOption("approver", "approver", "Approver", "determinista"),
+)
+AGENT_BY_KEY = {agent.key: agent for agent in AGENTS}
+MODULE_AGENT = {agent.module: agent.key for agent in AGENTS}
+DEFAULT_AGENT = "code"
+
+
+class ModulePanel(Container):
+    can_focus = True
+
+    def __init__(
+        self,
+        module_key: str,
+        *children: Widget,
+        id: str | None = None,
+        classes: str | None = None,
+    ) -> None:
+        super().__init__(*children, id=id, classes=classes)
+        self.module_key = module_key
+
+    def on_click(self) -> None:
+        self.focus()
+        handler = getattr(self.app, "module_clicked", None)
+        if callable(handler):
+            handler(self.module_key)
+
+
+class AgentPicker(ModalScreen[str | None]):
+    BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
+        ("escape", "cancel", "Cancelar"),
+    ]
+
+    def __init__(self, selected: str | None) -> None:
+        super().__init__()
+        self.selected = selected
+
+    def compose(self) -> ComposeResult:
+        with Container(id="agent-dialog"):
+            yield Static("SELECCIONAR AGENTE", id="agent-title")
+            yield Static(
+                "Enter para conectar  ·  Esc para cancelar",
+                id="agent-help",
+            )
+            yield OptionList(
+                *[
+                    Option(f"{agent.label}  ·  {agent.model}", id=agent.key)
+                    for agent in AGENTS
+                ],
+                id="agent-options",
+            )
+
+    def on_mount(self) -> None:
+        options = self.query_one("#agent-options", OptionList)
+        for index, agent in enumerate(AGENTS):
+            if agent.key == self.selected:
+                options.highlighted = index
+                break
+        options.focus()
+
+    def on_option_list_option_selected(
+        self, event: OptionList.OptionSelected
+    ) -> None:
+        event.stop()
+        self.dismiss(event.option.id)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class FactoryTUI(App[None]):
     TITLE = "Software Factory"
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
+        Binding("tab", "next_module", "Siguiente módulo", priority=True),
+        Binding("shift+tab", "prev_module", "Módulo anterior", priority=True),
+        Binding("shift+right", "next_module", "", show=False, priority=True),
+        Binding("shift+left", "prev_module", "", show=False, priority=True),
+        ("/", "pick_agent", "Agente"),
+        ("ctrl+n", "focus_request", "Nuevo request"),
         ("r", "refresh", "Refrescar"),
         ("q", "quit", "Salir"),
     ]
@@ -109,10 +202,24 @@ class FactoryTUI(App[None]):
     .module-body {
         width: 100%;
     }
+    #request-input {
+        height: 1;
+        border: none;
+        background: #0d1117;
+        color: #e6edf3;
+        padding: 0 1;
+        margin-top: 1;
+    }
     #status-bar {
         height: 1;
         background: #161b22;
         color: #8b949e;
+        padding: 0 1;
+    }
+    #agent-bar {
+        height: 1;
+        background: #0d1f14;
+        color: #3fb950;
         padding: 0 1;
     }
     .st-ok { border: round #3fb950; }
@@ -121,6 +228,35 @@ class FactoryTUI(App[None]):
     .st-blocked { border: round #f85149; }
     .st-failed { border: round #f85149; }
     .st-pending { border: round #d29922; }
+    .module:focus { border: round #f0f6fc; }
+    #brain-panel:focus { border: round #f0f6fc; }
+    AgentPicker {
+        align: center middle;
+        background: #000000 60%;
+    }
+    #agent-dialog {
+        width: 64;
+        height: auto;
+        max-height: 16;
+        border: round #58a6ff;
+        background: #161b22;
+        padding: 1 2;
+    }
+    #agent-title {
+        height: 1;
+        text-style: bold;
+        color: #58a6ff;
+    }
+    #agent-help {
+        height: 1;
+        color: #8b949e;
+        margin-bottom: 1;
+    }
+    #agent-options {
+        height: auto;
+        max-height: 10;
+        background: #11161d;
+    }
     """
 
     def __init__(
@@ -130,12 +266,15 @@ class FactoryTUI(App[None]):
         project: ProjectConfig,
         session_id: str | None = None,
         refresh_seconds: float = 2.0,
+        agent: str | None = None,
     ) -> None:
         super().__init__()
         self.store = store
         self.project = project
         self.session_id = session_id
         self.refresh_seconds = refresh_seconds
+        self.selected_agent = agent if agent in AGENT_BY_KEY else DEFAULT_AGENT
+        self.settings = resolve_settings(load_global(store.global_config_path()), project)
         self.sub_title = f"{project.slug}  ·  {session_id or 'última sesión'}"
 
     def module_block(
@@ -146,17 +285,22 @@ class FactoryTUI(App[None]):
         extra_class: str = "",
     ) -> ComposeResult:
         classes = f"module {extra_class}".strip()
-        with Container(id=f"module-{key}", classes=classes):
+        with ModulePanel(key, id=f"module-{key}", classes=classes):
             yield Static(title, id=f"title-{key}", classes="module-title")
             yield Static("…", id=f"status-{key}", classes="module-status")
-            with VerticalScroll(classes="module-body-scroll"):
+            with VerticalScroll(classes="module-body-scroll", can_focus=False):
                 yield Static("Cargando…", id=f"body-{key}", classes="module-body")
+            if key == "entrada":
+                yield Input(
+                    placeholder="Nuevo request… Enter para crear sesión",
+                    id="request-input",
+                )
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
-        with Container(id="brain-panel"):
+        with ModulePanel("brain", id="brain-panel"):
             yield Static("BRAIN", id="brain-title")
-            with VerticalScroll(id="brain-scroll"):
+            with VerticalScroll(id="brain-scroll", can_focus=False):
                 yield Static("Cargando Brain…", id="brain-body")
         with Horizontal(id="flow"):
             for key, title in MAIN_MODULES:
@@ -166,14 +310,114 @@ class FactoryTUI(App[None]):
                     yield from self.module_block(key, title, extra_class="reviewer")
             yield from self.module_block("approver", "APPROVER")
         yield Static("Cargando sesión…", id="status-bar")
+        yield Static("", id="agent-bar")
         yield Footer()
 
     def on_mount(self) -> None:
         self.refresh_view()
+        self._update_agent_bar()
+        self.call_after_refresh(self._focus_panel, AGENT_BY_KEY[self.selected_agent].module)
         self.set_interval(self.refresh_seconds, self.refresh_view)
+
+    def _panel(self, key: str) -> ModulePanel:
+        container_id = "brain-panel" if key == "brain" else f"module-{key}"
+        return self.query_one(f"#{container_id}", ModulePanel)
+
+    def _focus_panel(self, key: str) -> None:
+        try:
+            self._panel(key).focus()
+        except Exception:
+            return
+
+    def _panels(self) -> list[ModulePanel]:
+        return list(self.query(ModulePanel))
+
+    def action_next_module(self) -> None:
+        panels = self._panels()
+        if not panels:
+            return
+        current = self.focused
+        index = panels.index(current) if current in panels else -1
+        panels[(index + 1) % len(panels)].focus()
+
+    def action_prev_module(self) -> None:
+        panels = self._panels()
+        if not panels:
+            return
+        current = self.focused
+        index = panels.index(current) if current in panels else 0
+        panels[(index - 1) % len(panels)].focus()
+
+    def module_clicked(self, key: str) -> None:
+        if key == "entrada":
+            self.query_one("#request-input", Input).focus()
+            return
+        agent_key = MODULE_AGENT.get(key)
+        if agent_key is not None:
+            self.select_agent(agent_key)
+        else:
+            self._focus_panel(key)
+
+    def select_agent(self, key: str) -> None:
+        agent = AGENT_BY_KEY.get(key)
+        if agent is None:
+            return
+        self.selected_agent = key
+        self._focus_panel(agent.module)
+        self._update_agent_bar()
+
+    def _update_agent_bar(self) -> None:
+        agent = AGENT_BY_KEY[self.selected_agent]
+        text = Text()
+        text.append("● ", style="bold #3fb950")
+        text.append(f"{agent.label} conectado", style="bold #3fb950")
+        text.append(
+            "   / agente  ·  Shift+Tab módulos  ·  Ctrl+N request  ·  r refrescar  ·  q salir",
+            style="#8b949e",
+        )
+        try:
+            self.query_one("#agent-bar", Static).update(text)
+        except Exception:
+            return
+
+    def action_focus_request(self) -> None:
+        self.query_one("#request-input", Input).focus()
+
+    def create_request(self, text: str) -> SessionState | None:
+        value = text.strip()
+        if not value:
+            self.notify("El request está vacío", severity="warning")
+            return None
+        state = self.store.create_session(
+            self.project,
+            Request(text=value),
+            max_iterations=self.settings.limits.max_iterations,
+        )
+        self.session_id = state.session_id
+        self.select_agent("spec-writer")
+        self.refresh_view()
+        self.notify(f"Sesión {state.session_id} creada", timeout=4)
+        return state
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id != "request-input":
+            return
+        text = event.value
+        event.input.value = ""
+        try:
+            self.create_request(text)
+        except Exception as exc:
+            self.notify(f"No se pudo crear la sesión: {exc}", severity="error", timeout=6)
 
     def action_refresh(self) -> None:
         self.refresh_view()
+
+    def action_pick_agent(self) -> None:
+        self.push_screen(AgentPicker(self.selected_agent), self._agent_chosen)
+
+    def _agent_chosen(self, result: str | None) -> None:
+        if result is not None:
+            self.select_agent(result)
 
     def _set_module(self, module: ModuleView) -> None:
         container = self.query_one(f"#module-{module.key}", Container)
@@ -195,6 +439,7 @@ class FactoryTUI(App[None]):
         for module in view.modules.values():
             self._set_module(module)
         self.query_one("#status-bar", Static).update(Text(view.status_bar))
+        self._update_agent_bar()
         self.sub_title = f"{view.project}  ·  {view.session_id or 'sin sesión'}"
 
     def refresh_view(self) -> None:

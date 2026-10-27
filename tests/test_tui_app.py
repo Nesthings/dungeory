@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 
+from textual.widgets import Input
+
 from factory.config import ProjectConfig
 from factory.store import SessionStore
-from factory.tui import FactoryTUI
+from factory.tui import AgentPicker, FactoryTUI
 from tests.support import ScriptedRunner, build_reviewing
 
 
@@ -31,5 +33,70 @@ def test_tui_renders_all_modules(
                 assert app.query_one(f"#module-{key}")
             assert "st-ok" in app.query_one("#module-builder").classes
             assert "st-pending" in app.query_one("#module-security").classes
+            assert app.selected_agent == "code"
+            assert "Código conectado" in str(app.query_one("#agent-bar").render())
+
+    asyncio.run(run())
+
+
+def test_tui_focus_agents_and_picker(
+    store: SessionStore, sandbox_project: ProjectConfig
+) -> None:
+    state = build_reviewing(store, sandbox_project, ScriptedRunner())
+    app = FactoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
+
+    async def run() -> None:
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            app.action_next_module()
+            assert app.focused is not None
+            app.select_agent("builder")
+            await pilot.pause()
+            assert app.selected_agent == "builder"
+            assert getattr(app.focused, "module_key", None) == "builder"
+            assert "Builder conectado" in str(app.query_one("#agent-bar").render())
+
+            await pilot.press("shift+tab")
+            await pilot.pause()
+            assert getattr(app.focused, "module_key", None) == "spec"
+            await pilot.press("tab")
+            await pilot.pause()
+            assert getattr(app.focused, "module_key", None) == "builder"
+
+            await pilot.press("/")
+            await pilot.pause()
+            assert isinstance(app.screen, AgentPicker)
+            app.screen.dismiss("approver")
+            await pilot.pause()
+            assert app.selected_agent == "approver"
+            assert "Approver conectado" in str(app.query_one("#agent-bar").render())
+
+    asyncio.run(run())
+
+
+def test_tui_entry_creates_session(
+    store: SessionStore, sandbox_project: ProjectConfig
+) -> None:
+    state = build_reviewing(store, sandbox_project, ScriptedRunner())
+    app = FactoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
+    before = len(store.list_sessions("sandbox"))
+
+    async def run() -> None:
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            request_input = app.query_one("#request-input", Input)
+            request_input.focus()
+            request_input.value = "Agrega multiply(a, b) y tests"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.session_id != state.session_id
+            assert len(store.list_sessions("sandbox")) == before + 1
+            assert request_input.value == ""
+            assert app.selected_agent == "spec-writer"
+            assert "Spec Writer conectado" in str(
+                app.query_one("#agent-bar").render()
+            )
+            loaded = store.load_state("sandbox", app.session_id or "")
+            assert loaded.stage.value == "received"
 
     asyncio.run(run())

@@ -180,7 +180,15 @@ factoryctl tui --project sandbox --session 20261027-180325-6731
 - Los cuatro revisores van apilados en una columna, en el orden pedido.
 - El color del borde indica el estado: verde OK, azul en curso, gris esperando, amarillo
   pendiente de una fase futura, rojo bloqueado/fallo.
-- `r` refresca, `q` sale. La TUI es de solo lectura y refresca cada 2 segundos.
+- **Shift+Tab** (o Shift+←/→) cambia el módulo enfocado; **Tab** avanza.
+- **Ctrl+N** lleva el foco al campo de texto de ENTRADA. Escribe un request y pulsa
+  **Enter** para crear una sesión nueva; no lanza el pipeline automáticamente.
+- **/** abre el selector de agentes disponibles (`spec-writer`, `builder`, `código`,
+  `approver`). Enter conecta el agente y el indicador verde aparece abajo.
+- También puedes hacer clic en un módulo para enfocarlo; si tiene agente, lo selecciona.
+- `r` refresca, `q` sale. La TUI es de solo lectura salvo el alta de requests y refresca
+  cada 2 segundos.
+- Los revisores Seguridad/UX/UI aparecen como pendientes: aún no tienen agente.
 
 ## Desarrollo
 
