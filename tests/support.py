@@ -3,8 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from factory.config import GlobalConfig, ProjectConfig, resolve_settings
+from factory.pipeline import Pipeline
 from factory.runners.base import RunRequest
-from factory.schemas import Feature, FeatureList, RunResult
+from factory.schemas import Feature, FeatureList, Request, RunResult
 from factory.state import SessionState, Stage
 from factory.store import SessionStore
 
@@ -89,3 +91,73 @@ class ScriptedRunner:
                 (request.cwd / "ok.txt").write_text("ok\n", encoding="utf-8")
             return RunResult(role=request.role, exit_code=exit_code, duration_s=0.01)
         return RunResult(role=request.role, exit_code=0, duration_s=0.0)
+
+
+def make_pipeline(
+    store: SessionStore,
+    project: ProjectConfig,
+    runner: ScriptedRunner,
+) -> Pipeline:
+    return Pipeline(
+        store=store,
+        project=project,
+        settings=resolve_settings(GlobalConfig(), project),
+        runner=runner,
+    )
+
+
+def build_reviewing(
+    store: SessionStore,
+    project: ProjectConfig,
+    runner: ScriptedRunner,
+    *,
+    max_iterations: int = 2,
+    request_text: str = "Agrega subtract(a, b) y sus tests.",
+) -> SessionState:
+    state = store.create_session(
+        project,
+        Request(text=request_text),
+        max_iterations=max_iterations,
+    )
+    pipeline = make_pipeline(store, project, runner)
+    state = pipeline.run(state)
+    state = approve(store, state)
+    return pipeline.run(state)
+
+
+FAKE_GH = """#!/bin/sh
+LOG="$0.log"
+printf '%s\\n' "$*" >> "$LOG"
+case "$1 $2" in
+  "pr list")
+    if [ -f "$0.exists" ]; then
+      printf '%s\\n' '[{"number":7,"url":"https://github.com/acme/demo/pull/7","isDraft":true}]'
+    else
+      printf '%s\\n' '[]'
+    fi
+    ;;
+  "pr create")
+    touch "$0.exists"
+    printf '%s\\n' 'https://github.com/acme/demo/pull/7'
+    ;;
+  "pr view")
+    if [ -f "$0.ready" ]; then
+      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","isDraft":false}'
+    else
+      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","isDraft":true}'
+    fi
+    ;;
+  "pr edit") exit 0 ;;
+  "pr ready") touch "$0.ready"; exit 0 ;;
+  "api --method") printf '%s\n' '{}' ;;
+  *) printf '%s\\n' 'unexpected args' >&2; exit 2 ;;
+esac
+"""
+
+
+def make_fake_gh(path: Path) -> Path:
+    import stat
+
+    path.write_text(FAKE_GH, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return path

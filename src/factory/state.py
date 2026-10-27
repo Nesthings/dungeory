@@ -92,6 +92,10 @@ class SessionState(BaseModel):
     brain_version: str | None = None
     blocked_reason: str | None = None
     approved_features: list[str] = Field(default_factory=list)
+    pr_url: str | None = None
+    pr_number: int | None = None
+    pr_draft: bool = False
+    pr_head: str | None = None
     schema_version: Literal[1] = 1
 
     @classmethod

@@ -18,7 +18,9 @@ from factory.config import (
     resolve_settings,
 )
 from factory.errors import FactoryError, StoreError
+from factory.github import GhClient
 from factory.pipeline import Pipeline
+from factory.publish import Publisher
 from factory.runners.hermes import HermesRunner, load_provider_key
 from factory.schemas import Request
 from factory.state import SessionState, Stage
@@ -123,6 +125,25 @@ def cmd_run(args: argparse.Namespace) -> int:
         runner=runner,
     )
     state = pipeline.run(state)
+    _print(state)
+    return 0
+
+
+def _make_gh_client(project: ProjectConfig) -> GhClient:
+    return GhClient(repo=project.github, cwd=project.repo)
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    store = _store(args)
+    project, settings = _load_project(store, args.project)
+    state = _load_state(store, args)
+    publisher = Publisher(
+        store=store,
+        project=project,
+        settings=settings,
+        gh=_make_gh_client(project),
+    )
+    state = publisher.publish(state)
     _print(state)
     return 0
 
@@ -238,6 +259,14 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--project", required=True)
     run.add_argument("--session", required=True)
     run.set_defaults(func=cmd_run)
+
+    publish = subparsers.add_parser(
+        "publish",
+        help="rebase, rerun CI, push the branch and open/update a draft PR",
+    )
+    publish.add_argument("--project", required=True)
+    publish.add_argument("--session", required=True)
+    publish.set_defaults(func=cmd_publish)
 
     status = subparsers.add_parser("status", help="show session state and recent events")
     status.add_argument("--project", required=True)
