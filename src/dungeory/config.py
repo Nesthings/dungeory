@@ -302,6 +302,31 @@ def _dump_roles(roles: RolesConfig) -> list[str]:
     return lines
 
 
+def dump_toml(payload: dict[str, Any]) -> str:
+    lines: list[str] = []
+
+    def write_table(table: dict[str, Any], prefix: str) -> None:
+        scalars = [
+            (key, value)
+            for key, value in table.items()
+            if not isinstance(value, dict)
+        ]
+        subtables = [
+            (key, value)
+            for key, value in table.items()
+            if isinstance(value, dict)
+        ]
+        for key, value in scalars:
+            lines.append(f"{key} = {_toml_value(value)}")
+        for key, value in subtables:
+            lines.append("")
+            lines.append(f"[{prefix}{key}]")
+            write_table(value, f"{prefix}{key}.")
+
+    write_table(payload, "")
+    return "\n".join(lines) + "\n"
+
+
 def dump_global(config: GlobalConfig) -> str:
     lines = _dump_roles(config.roles)
     lines.extend(["", "[limits]"])

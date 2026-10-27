@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import ClassVar
 
 from rich.text import Text
@@ -12,7 +13,13 @@ from textual.widget import Widget
 from textual.widgets import Footer, Header, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from dungeory.config import ProjectConfig, load_global, resolve_settings
+from dungeory.config import (
+    ModelTarget,
+    ProjectConfig,
+    RolesConfig,
+    load_global,
+    resolve_settings,
+)
 from dungeory.credentials import env_names_for, provider_connected
 from dungeory.schemas import Request
 from dungeory.state import SessionState
@@ -99,6 +106,8 @@ AGENT_MODULES = (
     ("approver", "approver", "Approver", "approver", True),
 )
 DEFAULT_AGENT = "code"
+MODULE_ROLE = {module: role for _key, module, _label, role, _impl in AGENT_MODULES}
+MODULE_LABEL = {module: label for _key, module, label, _role, _impl in AGENT_MODULES}
 
 
 class ModulePanel(Container):
@@ -121,39 +130,52 @@ class ModulePanel(Container):
             handler(self.module_key)
 
 
-class AgentPicker(ModalScreen[str | None]):
+class ModelPicker(ModalScreen[ModelTarget | None]):
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
         ("escape", "cancel", "Cancelar"),
     ]
 
-    def __init__(self, agents: tuple[AgentOption, ...], selected: str | None) -> None:
+    def __init__(
+        self,
+        module_label: str,
+        models: list[ModelTarget],
+        current: ModelTarget,
+        home: Path,
+    ) -> None:
         super().__init__()
-        self.agents = agents
-        self.selected = selected
+        self.module_label = module_label
+        self.models = models
+        self.current = current
+        self.home = home
 
     def compose(self) -> ComposeResult:
-        with Container(id="agent-dialog"):
-            yield Static("SELECCIONAR AGENTE", id="agent-title")
+        with Container(id="model-dialog"):
             yield Static(
-                "Enter para conectar  ·  Esc para cancelar",
-                id="agent-help",
+                f"MODELOS · {self.module_label}",
+                id="model-title",
+            )
+            yield Static(
+                "Enter para aplicar  ·  Esc para cancelar",
+                id="model-help",
             )
             yield OptionList(
                 *[
                     Option(
-                        ("● " if agent.connected else "○ ") + agent.display,
-                        id=agent.key,
-                        disabled=not agent.connected,
+                        ("● " if provider_connected(model.provider, self.home) else "○ ")
+                        + f"{model.provider}/{model.model}"
+                        + ("  · actual" if model == self.current else ""),
+                        id=str(index),
+                        disabled=not provider_connected(model.provider, self.home),
                     )
-                    for agent in self.agents
+                    for index, model in enumerate(self.models)
                 ],
-                id="agent-options",
+                id="model-options",
             )
 
     def on_mount(self) -> None:
-        options = self.query_one("#agent-options", OptionList)
-        for index, agent in enumerate(self.agents):
-            if agent.key == self.selected:
+        options = self.query_one("#model-options", OptionList)
+        for index, model in enumerate(self.models):
+            if model == self.current:
                 options.highlighted = index
                 break
         options.focus()
@@ -162,7 +184,9 @@ class AgentPicker(ModalScreen[str | None]):
         self, event: OptionList.OptionSelected
     ) -> None:
         event.stop()
-        self.dismiss(event.option.id)
+        if event.option.id is None:
+            return
+        self.dismiss(self.models[int(event.option.id)])
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -175,7 +199,7 @@ class DungeoryTUI(App[None]):
         Binding("shift+tab", "prev_module", "Módulo anterior", priority=True),
         Binding("shift+right", "next_module", "", show=False, priority=True),
         Binding("shift+left", "prev_module", "", show=False, priority=True),
-        ("/", "pick_agent", "Agente"),
+        ("enter", "open_model", "Modelo"),
         ("ctrl+n", "focus_request", "Nuevo request"),
         ("r", "refresh", "Refrescar"),
         ("q", "quit", "Salir"),
@@ -303,11 +327,11 @@ class DungeoryTUI(App[None]):
     .st-pending { border: round #d29922; }
     .module:focus { border: round #f0f6fc; }
     #brain-panel:focus { border: round #f0f6fc; }
-    AgentPicker {
+    ModelPicker {
         align: center middle;
         background: #000000 60%;
     }
-    #agent-dialog {
+    #model-dialog {
         width: 64;
         height: auto;
         max-height: 16;
@@ -315,17 +339,17 @@ class DungeoryTUI(App[None]):
         background: #161b22;
         padding: 1 2;
     }
-    #agent-title {
+    #model-title {
         height: 1;
         text-style: bold;
         color: #58a6ff;
     }
-    #agent-help {
+    #model-help {
         height: 1;
         color: #8b949e;
         margin-bottom: 1;
     }
-    #agent-options {
+    #model-options {
         height: auto;
         max-height: 10;
         background: #11161d;
@@ -351,6 +375,7 @@ class DungeoryTUI(App[None]):
         self.agents_by_key = {item.key: item for item in self.agents}
         self.module_agent = {item.module: item.key for item in self.agents}
         self.selected_agent = agent if agent in self.agents_by_key else DEFAULT_AGENT
+        self.current_module = self.agents_by_key[self.selected_agent].module
         self.gate_frame = 0
         self.sub_title = f"{project.slug}  ·  {session_id or 'última sesión'}"
 
@@ -449,7 +474,9 @@ class DungeoryTUI(App[None]):
             return
         current = self.focused
         index = panels.index(current) if current in panels else -1
-        panels[(index + 1) % len(panels)].focus()
+        target = panels[(index + 1) % len(panels)]
+        target.focus()
+        self.module_focused(target.module_key)
 
     def action_prev_module(self) -> None:
         panels = self._panels()
@@ -457,10 +484,13 @@ class DungeoryTUI(App[None]):
             return
         current = self.focused
         index = panels.index(current) if current in panels else 0
-        panels[(index - 1) % len(panels)].focus()
+        target = panels[(index - 1) % len(panels)]
+        target.focus()
+        self.module_focused(target.module_key)
 
     def module_clicked(self, key: str) -> None:
         if key == "entrada":
+            self.module_focused("entrada")
             self.query_one("#request-input", Input).focus()
             return
         agent_key = self.module_agent.get(key)
@@ -468,15 +498,106 @@ class DungeoryTUI(App[None]):
             self.select_agent(agent_key)
         else:
             self._focus_panel(key)
+            self.module_focused(key)
+
+    def module_focused(self, key: str) -> None:
+        self.current_module = key
+        agent_key = self.module_agent.get(key)
+        if agent_key is None:
+            return
+        if agent_key != self.selected_agent:
+            self.selected_agent = agent_key
+        self._update_agent_bar()
+        self._update_gate_model()
 
     def select_agent(self, key: str) -> None:
         agent = self.agents_by_key.get(key)
         if agent is None:
             return
         self.selected_agent = key
+        self.current_module = agent.module
         self._focus_panel(agent.module)
         self._update_agent_bar()
         self._update_gate_model()
+
+    def _model_catalog(self) -> list[ModelTarget]:
+        targets: list[ModelTarget] = []
+        for name in RolesConfig.model_fields:
+            role_model = self.settings.roles.for_role(name)
+            if role_model.provider == "deterministic":
+                continue
+            for target in role_model.targets():
+                if target not in targets:
+                    targets.append(target)
+        current = ModelTarget(
+            provider=self.agents_by_key[self.selected_agent].provider,
+            model=self.agents_by_key[self.selected_agent].model,
+        )
+        targets.sort(
+            key=lambda target: (
+                target != current,
+                target.provider,
+                target.model,
+            )
+        )
+        return targets
+
+    def action_open_model(self) -> None:
+        if isinstance(self.focused, Input):
+            return
+        role = MODULE_ROLE.get(self.current_module)
+        agent_key = self.module_agent.get(self.current_module)
+        if role is None or agent_key is None:
+            self.notify("Este módulo no tiene modelo configurable", severity="warning")
+            return
+        if role == "approver" or self.agents_by_key[agent_key].provider == "deterministic":
+            self.notify("El Approver es determinista: no usa modelo", severity="warning")
+            return
+        agent = self.agents_by_key[agent_key]
+        current = ModelTarget(provider=agent.provider, model=agent.model)
+        self.push_screen(
+            ModelPicker(
+                MODULE_LABEL.get(self.current_module, self.current_module),
+                self._model_catalog(),
+                current,
+                self.store.home,
+            ),
+            self._model_chosen,
+        )
+
+    def _model_chosen(self, result: ModelTarget | None) -> None:
+        if result is None:
+            return
+        role = MODULE_ROLE.get(self.current_module)
+        if role is None:
+            return
+        try:
+            self.project = self.store.update_project_role(
+                self.project.slug,
+                role,
+                result.provider,
+                result.model,
+            )
+        except Exception as exc:
+            self.notify(f"No se pudo guardar el modelo: {exc}", severity="error", timeout=6)
+            return
+        self.settings = resolve_settings(
+            load_global(self.store.global_config_path()),
+            self.project,
+        )
+        self.agents = self._build_agents()
+        self.agents_by_key = {item.key: item for item in self.agents}
+        self.module_agent = {item.module: item.key for item in self.agents}
+        agent_key = self.module_agent.get(self.current_module, DEFAULT_AGENT)
+        self.selected_agent = agent_key
+        self._update_agent_bar()
+        self._update_gate_model()
+        self.refresh_view()
+        self.notify(
+            f"{MODULE_LABEL.get(self.current_module, self.current_module)} → "
+            f"{result.provider}/{result.model}",
+            timeout=4,
+        )
 
     def _update_agent_bar(self) -> None:
         agent = self.agents_by_key[self.selected_agent]
@@ -496,7 +617,7 @@ class DungeoryTUI(App[None]):
         if not agent.implemented:
             text.append("  (pendiente)", style="#d29922")
         text.append(
-            "   / agente  ·  Shift+Tab módulos  ·  Ctrl+N request  ·  r refrescar  ·  q salir",
+            "   Enter modelos  ·  Shift+Tab módulos  ·  Ctrl+N request  ·  r refrescar  ·  q salir",
             style="#8b949e",
         )
         try:
@@ -505,6 +626,7 @@ class DungeoryTUI(App[None]):
             return
 
     def action_focus_request(self) -> None:
+        self.module_focused("entrada")
         self.query_one("#request-input", Input).focus()
 
     def create_request(self, text: str) -> SessionState | None:
@@ -566,15 +688,6 @@ class DungeoryTUI(App[None]):
 
     def action_refresh(self) -> None:
         self.refresh_view()
-
-    def action_pick_agent(self) -> None:
-        self.push_screen(
-            AgentPicker(self.agents, self.selected_agent), self._agent_chosen
-        )
-
-    def _agent_chosen(self, result: str | None) -> None:
-        if result is not None:
-            self.select_agent(result)
 
     def _set_module(self, module: ModuleView) -> None:
         container = self.query_one(f"#module-{module.key}", Container)

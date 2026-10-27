@@ -226,7 +226,9 @@ dungeory tui --project sandbox
 dungeory tui --project sandbox --session 20261027-180325-6731
 ```
 
-![TUI de la DUNGEORY](docs/tui.svg)
+![TUI de DUNGEORY](docs/tui.svg)
+
+![Selector de modelos del módulo](docs/tui-model-picker.svg)
 
 - **Brain** arriba a todo el ancho, con stack, ADRs, commit y versión.
 - Flujo horizontal: **The Gatekeeper → Spec Writer → Builder → [Seguridad / UX / UI /
@@ -237,11 +239,13 @@ dungeory tui --project sandbox --session 20261027-180325-6731
 - El color del borde indica el estado: verde OK, azul en curso, gris esperando, amarillo
   pendiente de una fase futura, rojo bloqueado/fallo.
 - **Shift+Tab** (o Shift+←/→) cambia el módulo enfocado; **Tab** avanza.
+- El selector de modelos solo muestra el módulo actual, no todos los módulos.
 - **Ctrl+N** lleva el foco al cuadro de texto de The Gatekeeper. Escribe un request y
   pulsa **Enter** para crear una sesión nueva; no lanza el pipeline automáticamente.
-- **/** abre el selector de agentes por módulo (`gatekeeper`, `spec-writer`, `builder`,
-  `security`, `ux`, `ui`, `código`, `approver`). Muestra proveedor/modelo y marca en
-  verde los que tienen credencial. Enter conecta el agente.
+- **Enter** sobre el módulo enfocado abre el despliegue de modelos disponibles para ese
+  módulo. Elige uno y se guarda como override en el `project.toml` del proyecto.
+- El modelo y el indicador de conexión de abajo siguen al módulo enfocado: al moverte
+  con Shift+Tab, cambia el agente mostrado.
 - También puedes hacer clic en un módulo para enfocarlo; si tiene agente, lo selecciona.
 - `r` refresca, `q` sale. La TUI es de solo lectura salvo el alta de requests y refresca
   cada 2 segundos.

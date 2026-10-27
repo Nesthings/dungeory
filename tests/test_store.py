@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from dungeory.config import GlobalConfig, resolve_settings
 from dungeory.errors import StoreError
 from dungeory.schemas import FeatureList, Request
 from dungeory.state import Stage
@@ -84,6 +85,19 @@ def test_events_limit(store: SessionStore, session: tuple[str, str]) -> None:
         store.append_event(project, session_id, "test.event", {"index": index})
     events = store.read_events(project, session_id, limit=3)
     assert [event.data["index"] for event in events] == [2, 3, 4]
+
+
+def test_update_project_role_persists_only_that_role(store: SessionStore) -> None:
+    updated = store.update_project_role(
+        "demo", "builder", "anthropic", "claude-sonnet-4.6"
+    )
+    assert updated.roles.builder.provider == "anthropic"
+    assert updated.roles.builder.model == "claude-sonnet-4.6"
+    text = store.project_config_path("demo").read_text(encoding="utf-8")
+    assert "[roles.builder]" in text
+    settings = resolve_settings(GlobalConfig(), updated)
+    assert settings.roles.builder.model == "claude-sonnet-4.6"
+    assert settings.roles.code.model == "glm-5.3"
 
 
 def test_invalid_session_id(store: SessionStore) -> None:

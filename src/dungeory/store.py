@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from dungeory.config import (
     ProjectConfig,
     dump_global,
     dump_project,
+    dump_toml,
     load_project,
 )
 from dungeory.errors import StoreError
@@ -51,6 +53,36 @@ class SessionStore:
             raise StoreError(f"global configuration already exists: {path}")
         write_atomic(path, dump_global(config))
         return path
+
+    def update_project_role(
+        self,
+        slug: str,
+        role: str,
+        provider: str,
+        model: str,
+    ) -> ProjectConfig:
+        path = self.project_config_path(slug)
+        try:
+            with path.open("rb") as handle:
+                payload = tomllib.load(handle)
+        except FileNotFoundError as exc:
+            raise StoreError(f"project not found: {slug}") from exc
+        except tomllib.TOMLDecodeError as exc:
+            raise StoreError(f"invalid project TOML: {exc}") from exc
+        roles = payload.get("roles")
+        if roles is None:
+            roles = {}
+            payload["roles"] = roles
+        if not isinstance(roles, dict):
+            raise StoreError("project roles must be a table")
+        current = roles.get(role)
+        next_role = dict(current) if isinstance(current, dict) else {}
+        next_role["provider"] = provider
+        next_role["model"] = model
+        next_role.pop("fallbacks", None)
+        roles[role] = next_role
+        write_atomic(path, dump_toml(payload))
+        return load_project(path)
 
     def create_project(
         self,

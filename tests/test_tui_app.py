@@ -5,9 +5,9 @@ import asyncio
 import pytest
 from textual.widgets import Input
 
-from dungeory.config import ProjectConfig
+from dungeory.config import ModelTarget, ProjectConfig
 from dungeory.store import SessionStore
-from dungeory.tui import AgentPicker, DungeoryTUI
+from dungeory.tui import DungeoryTUI, ModelPicker
 from tests.support import ScriptedRunner, build_reviewing
 
 
@@ -65,6 +65,7 @@ def test_tui_focus_agents_and_picker(
             app.select_agent("builder")
             await pilot.pause()
             assert app.selected_agent == "builder"
+            assert app.current_module == "builder"
             assert getattr(app.focused, "module_key", None) == "builder"
             assert "Builder conectado" in str(app.query_one("#agent-bar").render())
             assert "modelo conectado · opencode-go/deepseek-v4-pro" in str(
@@ -74,17 +75,27 @@ def test_tui_focus_agents_and_picker(
             await pilot.press("shift+tab")
             await pilot.pause()
             assert getattr(app.focused, "module_key", None) == "spec"
+            assert app.selected_agent == "spec-writer"
+            assert "Spec Writer conectado" in str(app.query_one("#agent-bar").render())
             await pilot.press("tab")
             await pilot.pause()
             assert getattr(app.focused, "module_key", None) == "builder"
+            assert app.selected_agent == "builder"
 
-            await pilot.press("/")
+            await pilot.press("enter")
             await pilot.pause()
-            assert isinstance(app.screen, AgentPicker)
-            app.screen.dismiss("approver")
+            assert isinstance(app.screen, ModelPicker)
+            picker = app.screen
+            assert isinstance(picker, ModelPicker)
+            assert len(picker.models) >= 2
+            picker.dismiss(ModelTarget(provider="opencode-go", model="deepseek-v4.1-flash"))
             await pilot.pause()
-            assert app.selected_agent == "approver"
-            assert "Approver conectado" in str(app.query_one("#agent-bar").render())
+            assert app.project.roles.builder.model == "deepseek-v4.1-flash"
+            assert store.load_project("sandbox").roles.builder.model == "deepseek-v4.1-flash"
+            assert "Builder conectado" in str(app.query_one("#agent-bar").render())
+            assert "opencode-go/deepseek-v4.1-flash" in str(
+                app.query_one("#gate-model").render()
+            )
 
     asyncio.run(run())
 
