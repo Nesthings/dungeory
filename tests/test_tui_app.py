@@ -2,12 +2,18 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from textual.widgets import Input
 
 from factory.config import ProjectConfig
 from factory.store import SessionStore
 from factory.tui import AgentPicker, FactoryTUI
 from tests.support import ScriptedRunner, build_reviewing
+
+
+@pytest.fixture(autouse=True)
+def _provider_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENCODE_GO_API_KEY", "dummy")
 
 
 def test_tui_renders_all_modules(
