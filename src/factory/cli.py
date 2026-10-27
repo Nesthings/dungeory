@@ -18,6 +18,8 @@ from factory.config import (
     resolve_settings,
 )
 from factory.errors import FactoryError, StoreError
+from factory.pipeline import Pipeline
+from factory.runners.hermes import HermesRunner, load_provider_key
 from factory.schemas import Request
 from factory.state import SessionState, Stage
 from factory.store import SessionStore
@@ -93,6 +95,34 @@ def cmd_new(args: argparse.Namespace) -> int:
         request,
         max_iterations=settings.limits.max_iterations,
     )
+    _print(state)
+    return 0
+
+
+def _make_runner(
+    store: SessionStore,
+    state: SessionState,
+) -> HermesRunner:
+    session_dir = store.session_dir(state.project, state.session_id)
+    return HermesRunner(
+        profile_root=session_dir / "hermes",
+        api_key=load_provider_key(store.home),
+        transcript_root=session_dir / "transcripts",
+    )
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    store = _store(args)
+    project, settings = _load_project(store, args.project)
+    state = _load_state(store, args)
+    runner = _make_runner(store, state)
+    pipeline = Pipeline(
+        store=store,
+        project=project,
+        settings=settings,
+        runner=runner,
+    )
+    state = pipeline.run(state)
     _print(state)
     return 0
 
@@ -203,6 +233,11 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("--trusted", action="store_true")
     new.add_argument("--untrusted", action="store_true")
     new.set_defaults(func=cmd_new)
+
+    run = subparsers.add_parser("run", help="advance the session with the next pipeline stage")
+    run.add_argument("--project", required=True)
+    run.add_argument("--session", required=True)
+    run.set_defaults(func=cmd_run)
 
     status = subparsers.add_parser("status", help="show session state and recent events")
     status.add_argument("--project", required=True)

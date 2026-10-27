@@ -89,6 +89,7 @@ class SessionState(BaseModel):
     branch: str | None = None
     feature_id: str | None = None
     brain_commit: str | None = None
+    brain_version: str | None = None
     blocked_reason: str | None = None
     approved_features: list[str] = Field(default_factory=list)
     schema_version: Literal[1] = 1
