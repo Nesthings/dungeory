@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from factory.config import Commands
-from factory.gates.deterministic import run_ci
+from dungeory.config import Commands
+from dungeory.gates.deterministic import run_ci
 
 
 def py(code: str) -> str:

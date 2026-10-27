@@ -7,8 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from factory.fs import file_lock
-from factory.schemas import utcnow
+from dungeory.fs import file_lock
+from dungeory.schemas import utcnow
 
 
 class Event(BaseModel):

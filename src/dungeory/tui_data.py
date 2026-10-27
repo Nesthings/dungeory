@@ -6,14 +6,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from factory.brain import BrainContext, load_brain
-from factory.config import ProjectConfig
-from factory.errors import FactoryError, StoreError
-from factory.gates.deterministic import CIResult
-from factory.publish import read_request_text
-from factory.schemas import FeatureList, Review
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
+from dungeory.brain import BrainContext, load_brain
+from dungeory.config import ProjectConfig
+from dungeory.errors import DungeoryError, StoreError
+from dungeory.gates.deterministic import CIResult
+from dungeory.publish import read_request_text
+from dungeory.schemas import FeatureList, Review
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
 
 
 class Status(StrEnum):
@@ -209,7 +209,7 @@ def build_dashboard(
     try:
         brain = load_brain(project.repo, project.brain_dir)
         brain_error = None
-    except FactoryError as exc:
+    except DungeoryError as exc:
         brain = None
         brain_error = str(exc)
     brain_module = _brain_view(brain, brain_error)

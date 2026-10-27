@@ -7,14 +7,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from factory.errors import ConfigError
+from dungeory.errors import ConfigError
 
 DEFAULT_PROVIDER = "opencode-go"
 
 
-def factory_home() -> Path:
-    raw = os.environ.get("FACTORY_HOME")
-    return Path(raw).expanduser().resolve() if raw else Path.home() / ".factory"
+def dungeory_home() -> Path:
+    raw = os.environ.get("DUNGEORY_HOME")
+    return Path(raw).expanduser().resolve() if raw else Path.home() / ".dungeory"
 
 
 class Limits(BaseModel):
@@ -221,7 +221,7 @@ def _migrate_legacy_models(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_global(path: Path | None = None) -> GlobalConfig:
-    config_path = path or factory_home() / "global" / "global.toml"
+    config_path = path or dungeory_home() / "global" / "global.toml"
     if not config_path.is_file():
         return GlobalConfig()
     try:

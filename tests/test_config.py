@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from factory.config import (
+from dungeory.config import (
     GlobalConfig,
     Limits,
     ModelTarget,
@@ -18,7 +18,7 @@ from factory.config import (
     load_project,
     resolve_settings,
 )
-from factory.errors import ConfigError
+from dungeory.errors import ConfigError
 
 
 def test_missing_global_uses_defaults(tmp_path: Path) -> None:

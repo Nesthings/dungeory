@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from factory.cli import main
-from factory.config import ProjectConfig
-from factory.github import GhClient
-from factory.store import SessionStore
+from dungeory.cli import main
+from dungeory.config import ProjectConfig
+from dungeory.github import GhClient
+from dungeory.store import SessionStore
 from tests.support import ScriptedRunner, build_reviewing, make_fake_gh
 
 
@@ -34,7 +34,7 @@ def test_cli_publish(
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
     fake_gh = make_fake_gh(tmp_path / "gh")
     monkeypatch.setattr(
-        "factory.cli._make_gh_client",
+        "dungeory.cli._make_gh_client",
         lambda project: GhClient(gh_bin=str(fake_gh), repo="acme/demo", cwd=project.repo),
     )
     assert (

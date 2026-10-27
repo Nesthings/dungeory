@@ -4,8 +4,8 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from factory.config import factory_home as default_factory_home
-from factory.fs import write_atomic
+from dungeory.config import dungeory_home as default_dungeory_home
+from dungeory.fs import write_atomic
 
 PROVIDER_ENV: dict[str, tuple[str, ...]] = {
     "anthropic": ("ANTHROPIC_API_KEY",),
@@ -67,8 +67,8 @@ def _parse_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-def _sources(factory_home: Path | None) -> list[dict[str, str]]:
-    home = factory_home or default_factory_home()
+def _sources(dungeory_home: Path | None) -> list[dict[str, str]]:
+    home = dungeory_home or default_dungeory_home()
     sources: list[dict[str, str]] = [dict(os.environ)]
     sources.append(_parse_env_file(home / ".env"))
     hermes_home = Path.home() / ".hermes"
@@ -78,7 +78,7 @@ def _sources(factory_home: Path | None) -> list[dict[str, str]]:
 
 def load_provider_env(
     providers: Iterable[str],
-    factory_home: Path | None = None,
+    dungeory_home: Path | None = None,
 ) -> dict[str, str]:
     names: list[str] = []
     for provider in providers:
@@ -87,7 +87,7 @@ def load_provider_env(
                 names.append(name)
     if not names:
         return {}
-    sources = _sources(factory_home)
+    sources = _sources(dungeory_home)
     resolved: dict[str, str] = {}
     for name in names:
         for source in sources:
@@ -100,10 +100,10 @@ def load_provider_env(
 
 def missing_provider_keys(
     providers: Iterable[str],
-    factory_home: Path | None = None,
+    dungeory_home: Path | None = None,
 ) -> dict[str, tuple[str, ...]]:
     unique = {normalize_provider(provider) for provider in providers}
-    env = load_provider_env(unique, factory_home)
+    env = load_provider_env(unique, dungeory_home)
     missing: dict[str, tuple[str, ...]] = {}
     for provider in sorted(unique):
         if provider_is_keyless(provider):
@@ -117,11 +117,11 @@ def missing_provider_keys(
     return missing
 
 
-def provider_connected(provider: str, factory_home: Path | None = None) -> bool:
+def provider_connected(provider: str, dungeory_home: Path | None = None) -> bool:
     if provider_is_keyless(provider):
         return True
     return normalize_provider(provider) not in missing_provider_keys(
-        [provider], factory_home
+        [provider], dungeory_home
     )
 
 

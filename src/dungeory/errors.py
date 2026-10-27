@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 
-class FactoryError(Exception):
+class DungeoryError(Exception):
     """Base error for expected, user-facing failures."""
 
 
-class ConfigError(FactoryError):
+class ConfigError(DungeoryError):
     """Invalid or missing configuration."""
 
 
-class TransitionError(FactoryError):
+class TransitionError(DungeoryError):
     """Illegal state machine transition."""
 
 
-class StoreError(FactoryError):
+class StoreError(DungeoryError):
     """Missing or corrupt session data."""

@@ -2,17 +2,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from factory.brain import load_brain
-from factory.config import ProjectConfig, ResolvedSettings
-from factory.errors import FactoryError
-from factory.fs import write_json
-from factory.gates.deterministic import CIResult, run_ci
-from factory.prompts import builder_prompt, spec_writer_prompt
-from factory.runners.base import AgentRunner, RunConstraints, RunRequest
-from factory.schemas import FeatureList
-from factory.state import RESUMABLE_STAGES, SessionState, Stage
-from factory.store import SessionStore
-from factory.worktree import Worktree, WorktreeManager
+from dungeory.brain import load_brain
+from dungeory.config import ProjectConfig, ResolvedSettings
+from dungeory.errors import DungeoryError
+from dungeory.fs import write_json
+from dungeory.gates.deterministic import CIResult, run_ci
+from dungeory.prompts import builder_prompt, spec_writer_prompt
+from dungeory.runners.base import AgentRunner, RunConstraints, RunRequest
+from dungeory.schemas import FeatureList
+from dungeory.state import RESUMABLE_STAGES, SessionState, Stage
+from dungeory.store import SessionStore
+from dungeory.worktree import Worktree, WorktreeManager
 
 
 class Pipeline:
@@ -33,7 +33,7 @@ class Pipeline:
         if state.stage is Stage.RECEIVED:
             return self.run_spec(state)
         if state.stage is Stage.SPEC_DRAFTED:
-            raise FactoryError("features are pending approval; run `factoryctl approve`")
+            raise DungeoryError("features are pending approval; run `dungeory approve`")
         if state.stage in {
             Stage.SPEC_APPROVED,
             Stage.BUILDING,
@@ -42,10 +42,10 @@ class Pipeline:
         }:
             return self.run_build(state)
         if state.stage is Stage.REVIEWING:
-            raise FactoryError("waiting for the code reviewer (M4); no automatic step left")
+            raise DungeoryError("waiting for the code reviewer (M4); no automatic step left")
         if state.stage in RESUMABLE_STAGES:
-            raise FactoryError(f"session is {state.stage.value}; resume it first")
-        raise FactoryError(f"session is {state.stage.value}; nothing to run")
+            raise DungeoryError(f"session is {state.stage.value}; resume it first")
+        raise DungeoryError(f"session is {state.stage.value}; nothing to run")
 
     def _constraints(self) -> RunConstraints:
         limits = self.settings.limits
@@ -65,7 +65,7 @@ class Pipeline:
 
     def run_spec(self, state: SessionState) -> SessionState:
         if state.stage is not Stage.RECEIVED:
-            raise FactoryError(f"spec writer needs received, got {state.stage.value}")
+            raise DungeoryError(f"spec writer needs received, got {state.stage.value}")
         session_dir = self.store.session_dir(state.project, state.session_id)
         self._clear_spec_artifacts(session_dir)
         brain = load_brain(self.project.repo, self.project.brain_dir)
@@ -117,7 +117,7 @@ class Pipeline:
                     f"spec writer exited with {result.exit_code}",
                     "spec.failed",
                 )
-                raise FactoryError(
+                raise DungeoryError(
                     f"spec writer failed with exit code {result.exit_code}; "
                     "see transcripts/spec-writer"
                 )
@@ -130,7 +130,7 @@ class Pipeline:
                     "spec.blocked",
                     {"reason": reason, "attempt": attempt},
                 )
-                raise FactoryError(f"spec writer reported a conflict: {reason}")
+                raise DungeoryError(f"spec writer reported a conflict: {reason}")
             errors = self._validate_spec(session_dir)
             if not errors:
                 features = self.store.load_features(state.project, state.session_id)
@@ -152,7 +152,7 @@ class Pipeline:
             "spec.invalid",
             {"errors": errors, "attempts": attempts},
         )
-        raise FactoryError(f"spec writer produced invalid artifacts: {reason}")
+        raise DungeoryError(f"spec writer produced invalid artifacts: {reason}")
 
     def _clear_spec_artifacts(self, session_dir: Path) -> None:
         for path in (
@@ -184,7 +184,7 @@ class Pipeline:
         for feature in features.features:
             path = session_dir / "specs" / f"{feature.id}.md"
             if not path.is_file():
-                raise FactoryError(f"missing spec for {feature.id}: {path}")
+                raise DungeoryError(f"missing spec for {feature.id}: {path}")
             specs[feature.id] = path.read_text(encoding="utf-8", errors="replace")
         return specs
 
@@ -192,9 +192,9 @@ class Pipeline:
         session_dir = self.store.session_dir(state.project, state.session_id)
         features = self.store.load_features(state.project, state.session_id)
         if state.approved_features and set(state.approved_features) != set(features.ids()):
-            raise FactoryError("approved feature list no longer matches features.json")
+            raise DungeoryError("approved feature list no longer matches features.json")
         if not state.approved_features:
-            raise FactoryError("feature list has not been approved")
+            raise DungeoryError("feature list has not been approved")
         brain = load_brain(self.project.repo, self.project.brain_dir)
         if state.brain_version is not None and state.brain_version != brain.version:
             reason = (
@@ -203,12 +203,12 @@ class Pipeline:
             )
             state.transition(Stage.BLOCKED_HUMAN, reason=reason)
             self._save_event(state, "brain.changed", {"reason": reason})
-            raise FactoryError(reason)
+            raise DungeoryError(reason)
         state.brain_commit = brain.commit
         state.brain_version = brain.version
         specs = self._load_specs(session_dir, features)
         manager = WorktreeManager(self.project.repo)
-        branch = f"factory/{state.session_id}"
+        branch = f"dungeory/{state.session_id}"
         worktree_path = session_dir / "worktree"
         worktree = manager.ensure(worktree_path, branch, self.project.base_branch)
         state.branch = branch
@@ -258,22 +258,22 @@ class Pipeline:
                     f"builder exited with {result.exit_code}",
                     "build.failed",
                 )
-                raise FactoryError(
+                raise DungeoryError(
                     f"builder failed with exit code {result.exit_code}; "
                     "see transcripts/builder"
                 )
             changed = manager.changed_paths(worktree.path, self.project.base_branch)
             if not changed:
                 self._fail(state, "builder made no changes", "build.failed")
-                raise FactoryError("builder made no changes in the worktree")
+                raise DungeoryError("builder made no changes in the worktree")
             forbidden = self._brain_paths(changed)
             if forbidden:
                 reason = f"builder modified the Brain: {', '.join(forbidden[:5])}"
                 self._fail(state, reason, "brain.violation")
-                raise FactoryError(reason)
+                raise DungeoryError(reason)
             commit = manager.commit_all(
                 worktree.path,
-                f"factory: {state.session_id} iteration {state.iteration}",
+                f"dungeory: {state.session_id} iteration {state.iteration}",
             )
             head = manager.head(worktree.path)
             self.store.append_event(
@@ -352,7 +352,7 @@ class Pipeline:
                     "iteration": state.iteration,
                 },
             )
-            raise FactoryError(f"{reason}; see {ci_path}")
+            raise DungeoryError(f"{reason}; see {ci_path}")
         state.transition(Stage.REVIEWING)
         self._save_event(
             state,

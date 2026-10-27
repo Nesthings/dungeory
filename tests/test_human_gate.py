@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from factory.config import ProjectConfig
-from factory.gates.human import assess_human_gate
+from dungeory.config import ProjectConfig
+from dungeory.gates.human import assess_human_gate
 
 
 def project(tmp_path: Path, approval: str = "direct") -> ProjectConfig:

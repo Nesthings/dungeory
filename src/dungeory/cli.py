@@ -9,35 +9,35 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from factory.config import (
+from dungeory.config import (
     GlobalConfig,
     ProjectConfig,
     ResolvedSettings,
     RoleModel,
     RolesConfig,
-    factory_home,
+    dungeory_home,
     load_global,
     resolve_settings,
 )
-from factory.credentials import (
+from dungeory.credentials import (
     env_names_for,
     missing_provider_keys,
     provider_is_keyless,
 )
-from factory.errors import FactoryError, StoreError
-from factory.github import GhClient
-from factory.pipeline import Pipeline
-from factory.publish import Publisher
-from factory.review import PRSync, Reviewer
-from factory.runners.base import RunConstraints, RunRequest
-from factory.runners.hermes import HermesRunner
-from factory.schemas import Request
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
+from dungeory.errors import DungeoryError, StoreError
+from dungeory.github import GhClient
+from dungeory.pipeline import Pipeline
+from dungeory.publish import Publisher
+from dungeory.review import PRSync, Reviewer
+from dungeory.runners.base import RunConstraints, RunRequest
+from dungeory.runners.hermes import HermesRunner
+from dungeory.schemas import Request
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
 
 
 def _store(args: argparse.Namespace) -> SessionStore:
-    home = Path(args.home).expanduser().resolve() if args.home else factory_home()
+    home = Path(args.home).expanduser().resolve() if args.home else dungeory_home()
     return SessionStore(home)
 
 
@@ -69,7 +69,7 @@ def cmd_project_init(args: argparse.Namespace) -> int:
     store = _store(args)
     repo = Path(args.repo).expanduser().resolve()
     if not repo.is_dir():
-        raise FactoryError(f"repository path does not exist: {repo}")
+        raise DungeoryError(f"repository path does not exist: {repo}")
     project = ProjectConfig(
         slug=args.slug,
         repo=repo,
@@ -85,13 +85,13 @@ def cmd_new(args: argparse.Namespace) -> int:
     store = _store(args)
     project, settings = _load_project(store, args.project)
     if bool(args.request) == bool(args.request_file):
-        raise FactoryError("provide exactly one of --request or --request-file")
+        raise DungeoryError("provide exactly one of --request or --request-file")
     if args.request_file:
         text = Path(args.request_file).expanduser().read_text(encoding="utf-8")
     else:
         text = args.request
     if not text.strip():
-        raise FactoryError("request must not be empty")
+        raise DungeoryError("request must not be empty")
     trusted = args.source == "cli" and not args.untrusted
     if args.trusted:
         trusted = True
@@ -117,7 +117,7 @@ def _make_runner(
     session_dir = store.session_dir(state.project, state.session_id)
     return HermesRunner(
         profile_root=session_dir / "hermes",
-        factory_home=store.home,
+        dungeory_home=store.home,
         transcript_root=session_dir / "transcripts",
     )
 
@@ -158,11 +158,11 @@ def cmd_publish(args: argparse.Namespace) -> int:
 
 
 def cmd_tui(args: argparse.Namespace) -> int:
-    from factory.tui import FactoryTUI
+    from dungeory.tui import DungeoryTUI
 
     store = _store(args)
     project, _settings = _load_project(store, args.project)
-    app = FactoryTUI(
+    app = DungeoryTUI(
         store=store,
         project=project,
         session_id=args.session,
@@ -236,7 +236,7 @@ def _make_probe_runner(store: SessionStore) -> HermesRunner:
     root = store.home / "provider-checks"
     return HermesRunner(
         profile_root=root / "hermes",
-        factory_home=store.home,
+        dungeory_home=store.home,
         transcript_root=root / "transcripts",
     )
 
@@ -251,7 +251,7 @@ def cmd_providers_check(args: argparse.Namespace) -> int:
         if selected in (None, name) and name != "approver"
     ]
     if not roles:
-        raise FactoryError(f"unknown or non-LLM role: {selected}")
+        raise DungeoryError(f"unknown or non-LLM role: {selected}")
     cwd = store.home / "provider-checks" / "cwd"
     cwd.mkdir(parents=True, exist_ok=True)
     runner = _make_probe_runner(store)
@@ -322,7 +322,7 @@ def cmd_approve(args: argparse.Namespace) -> int:
     store = _store(args)
     state = _load_state(store, args)
     if state.stage is not Stage.SPEC_DRAFTED:
-        raise FactoryError(f"cannot approve features in stage {state.stage.value}")
+        raise DungeoryError(f"cannot approve features in stage {state.stage.value}")
     features = store.load_features(args.project, args.session)
     state.approved_features = features.ids()
     state.transition(Stage.SPEC_APPROVED)
@@ -379,8 +379,8 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="factoryctl")
-    parser.add_argument("--home", help="factory home (default: $FACTORY_HOME or ~/.factory)")
+    parser = argparse.ArgumentParser(prog="dungeory")
+    parser.add_argument("--home", help="dungeory home (default: $DUNGEORY_HOME or ~/.dungeory)")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     init = subparsers.add_parser("init", help="write the default global configuration")
@@ -437,7 +437,7 @@ def build_parser() -> argparse.ArgumentParser:
     providers_check.add_argument("--role", default=None)
     providers_check.set_defaults(func=cmd_providers_check)
 
-    tui = subparsers.add_parser("tui", help="open the read-only factory dashboard")
+    tui = subparsers.add_parser("tui", help="open the read-only dungeory dashboard")
     tui.add_argument("--project", required=True)
     tui.add_argument("--session", default=None)
     tui.add_argument("--refresh", type=float, default=2.0)
@@ -496,8 +496,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (FactoryError, StoreError, ValidationError, OSError) as exc:
-        print(f"factoryctl: {exc}", file=sys.stderr)
+    except (DungeoryError, StoreError, ValidationError, OSError) as exc:
+        print(f"dungeory: {exc}", file=sys.stderr)
         return 2
 
 

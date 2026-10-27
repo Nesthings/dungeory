@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from factory.credentials import (
+from dungeory.credentials import (
     env_names_for,
     load_provider_env,
     missing_provider_keys,
@@ -13,7 +13,7 @@ from factory.credentials import (
 )
 
 
-def test_load_from_factory_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_from_dungeory_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     (tmp_path / ".env").write_text(

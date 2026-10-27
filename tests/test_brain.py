@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from factory.brain import load_brain
-from factory.errors import FactoryError
+from dungeory.brain import load_brain
+from dungeory.errors import DungeoryError
 
 
 def test_load_brain_reads_stack_and_adrs(git_repo: Path) -> None:
@@ -49,5 +49,5 @@ def test_brain_truncates(git_repo: Path) -> None:
 
 
 def test_non_git_repo_fails(tmp_path: Path) -> None:
-    with pytest.raises(FactoryError, match="no HEAD"):
+    with pytest.raises(DungeoryError, match="no HEAD"):
         load_brain(tmp_path)

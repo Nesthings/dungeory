@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from factory.errors import FactoryError
-from factory.github import GhClient
+from dungeory.errors import DungeoryError
+from dungeory.github import GhClient
 from tests.support import make_fake_gh
 
 
@@ -18,13 +18,13 @@ def test_create_view_and_update(fake_gh: Path, tmp_path: Path) -> None:
     body = tmp_path / "body.md"
     body.write_text("body\n", encoding="utf-8")
     client = GhClient(gh_bin=str(fake_gh), repo="acme/demo", cwd=tmp_path)
-    assert client.find_open_pr("factory/x") is None
+    assert client.find_open_pr("dungeory/x") is None
     created = client.create_draft(
-        head="factory/x", base="main", title="[factory] F-001: x", body_file=body
+        head="dungeory/x", base="main", title="[dungeory] F-001: x", body_file=body
     )
     assert created.number == 7
     assert created.is_draft
-    existing = client.find_open_pr("factory/x")
+    existing = client.find_open_pr("dungeory/x")
     assert existing is not None
     updated = client.update(number=7, title="new", body_file=body)
     assert updated.url.endswith("/pull/7")
@@ -42,13 +42,13 @@ def test_mark_ready(fake_gh: Path, tmp_path: Path) -> None:
 
 def test_missing_gh_binary(tmp_path: Path) -> None:
     client = GhClient(gh_bin=str(tmp_path / "missing"), repo="acme/demo")
-    with pytest.raises(FactoryError, match="gh binary not found"):
-        client.find_open_pr("factory/x")
+    with pytest.raises(DungeoryError, match="gh binary not found"):
+        client.find_open_pr("dungeory/x")
 
 
 def test_gh_failure_is_reported(fake_gh: Path, tmp_path: Path) -> None:
     body = tmp_path / "body.md"
     body.write_text("body\n", encoding="utf-8")
     client = GhClient(gh_bin=str(fake_gh), repo="acme/demo", cwd=tmp_path)
-    with pytest.raises(FactoryError, match="unexpected args"):
+    with pytest.raises(DungeoryError, match="unexpected args"):
         client._run(["unknown", "command"])

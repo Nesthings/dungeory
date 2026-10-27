@@ -11,40 +11,40 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from factory.config import ModelTarget
-from factory.credentials import load_provider_env, write_profile_env
-from factory.fs import write_atomic
-from factory.runners.base import RunRequest
-from factory.schemas import RunResult
+from dungeory.config import ModelTarget
+from dungeory.credentials import load_provider_env, write_profile_env
+from dungeory.fs import write_atomic
+from dungeory.runners.base import RunRequest
+from dungeory.schemas import RunResult
 
 ROLE_SOUL = {
     "gatekeeper": (
-        "You are The Gatekeeper of the factory. Turn the user request into a clear, "
+        "You are The Gatekeeper of DUNGEORY. Turn the user request into a clear, "
         "actionable brief. Do not write code."
     ),
     "spec-writer": (
-        "You are the factory Spec Writer. Split requests into small FDD features with "
+        "You are DUNGEORY Spec Writer. Split requests into small FDD features with "
         "acceptance tests. Write only features.json and specs/*.md. Never edit code."
     ),
     "builder": (
-        "You are the factory Builder. Implement the approved features in the current git "
+        "You are DUNGEORY Builder. Implement the approved features in the current git "
         "worktree. Follow the Brain. Run the project tests. Never commit and never edit "
         "the brain/ directory."
     ),
     "security": (
-        "You are the factory security reviewer. Report only blocking security findings "
+        "You are DUNGEORY security reviewer. Report only blocking security findings "
         "with file and line references."
     ),
     "ux": (
-        "You are the factory UX reviewer. Review flows and screenshots for blocking "
+        "You are DUNGEORY UX reviewer. Review flows and screenshots for blocking "
         "usability problems."
     ),
     "ui": (
-        "You are the factory UI reviewer. Review rendered screenshots for blocking "
+        "You are DUNGEORY UI reviewer. Review rendered screenshots for blocking "
         "visual and accessibility problems."
     ),
     "reviewer": (
-        "You are the factory code reviewer. Read the provided diff and spec, report only "
+        "You are DUNGEORY code reviewer. Read the provided diff and spec, report only "
         "blocking findings, and return the requested JSON. You have no tools."
     ),
 }
@@ -78,12 +78,12 @@ class HermesRunner:
         self,
         *,
         profile_root: Path,
-        factory_home: Path | None = None,
+        dungeory_home: Path | None = None,
         hermes_bin: str | None = None,
         transcript_root: Path | None = None,
     ) -> None:
         self.profile_root = profile_root
-        self.factory_home = factory_home
+        self.dungeory_home = dungeory_home
         self.hermes_bin = hermes_bin or shutil.which("hermes") or "hermes"
         self.transcript_root = transcript_root or profile_root.parent / "transcripts"
 
@@ -228,7 +228,7 @@ class HermesRunner:
             raise ValueError("request has no model targets")
         provider_env = load_provider_env(
             [target.provider for target in targets],
-            self.factory_home,
+            self.dungeory_home,
         )
         profile = self._ensure_profile(request.role, targets[0], provider_env)
         run_dir = self.transcript_root / request.role

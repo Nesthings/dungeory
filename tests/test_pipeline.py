@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from factory.config import GlobalConfig, ProjectConfig, resolve_settings
-from factory.errors import FactoryError
-from factory.pipeline import Pipeline
-from factory.schemas import Request
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
+from dungeory.config import GlobalConfig, ProjectConfig, resolve_settings
+from dungeory.errors import DungeoryError
+from dungeory.pipeline import Pipeline
+from dungeory.schemas import Request
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
 from tests.support import ScriptedRunner, approve, default_features, write_spec_artifacts
 
 
@@ -79,7 +79,7 @@ def test_spec_writer_retries_after_invalid_artifacts(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     def spec_writer(request: object, call: int) -> None:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         write_spec_artifacts(request.cwd, with_specs=call > 1)
@@ -94,14 +94,14 @@ def test_spec_writer_blocks_after_two_invalid_artifacts(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     def spec_writer(request: object, call: int) -> None:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         write_spec_artifacts(request.cwd, with_specs=False)
 
     runner = ScriptedRunner(spec_writer=spec_writer)
     state = new_state(store, sandbox_project)
-    with pytest.raises(FactoryError, match="invalid artifacts"):
+    with pytest.raises(DungeoryError, match="invalid artifacts"):
         make_pipeline(store, sandbox_project, runner).run(state)
     loaded = store.load_state("sandbox", state.session_id)
     assert loaded.stage is Stage.BLOCKED_HUMAN
@@ -113,14 +113,14 @@ def test_spec_writer_conflict_blocks(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     def spec_writer(request: object, call: int) -> None:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         (request.cwd / "blocked.md").write_text("contradice el ADR 0001", encoding="utf-8")
 
     runner = ScriptedRunner(spec_writer=spec_writer)
     state = new_state(store, sandbox_project)
-    with pytest.raises(FactoryError, match="conflict"):
+    with pytest.raises(DungeoryError, match="conflict"):
         make_pipeline(store, sandbox_project, runner).run(state)
     loaded = store.load_state("sandbox", state.session_id)
     assert loaded.stage is Stage.BLOCKED_HUMAN
@@ -135,7 +135,7 @@ def test_build_passes_ci_and_commits(
     approve(store, state)
     state = make_pipeline(store, sandbox_project, runner).run(state)
     assert state.stage is Stage.REVIEWING
-    assert state.branch == f"factory/{state.session_id}"
+    assert state.branch == f"dungeory/{state.session_id}"
     session_dir = store.session_dir("sandbox", state.session_id)
     worktree = session_dir / "worktree"
     assert worktree.is_dir()
@@ -165,7 +165,7 @@ def test_ci_failure_reworks_and_then_passes(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     def builder(request: object, call: int) -> int:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         core = request.cwd / "sandbox_math" / "core.py"
@@ -180,7 +180,7 @@ def test_ci_failure_reworks_and_then_passes(
     state = run_spec(store, sandbox_project, runner)
     approve(store, state)
     pipeline = make_pipeline(store, sandbox_project, runner)
-    with pytest.raises(FactoryError, match="CI failed"):
+    with pytest.raises(DungeoryError, match="CI failed"):
         pipeline.run(state)
     failed = store.load_state("sandbox", state.session_id)
     assert failed.stage is Stage.REWORKING
@@ -204,7 +204,7 @@ def test_ci_failure_escalates_at_iteration_limit(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     def builder(request: object, call: int) -> int:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         (request.cwd / f"attempt-{call}.txt").write_text("x\n", encoding="utf-8")
@@ -214,11 +214,11 @@ def test_ci_failure_escalates_at_iteration_limit(
     state = run_spec(store, sandbox_project, runner, max_iterations=1)
     approve(store, state)
     pipeline = make_pipeline(store, sandbox_project, runner)
-    with pytest.raises(FactoryError, match="CI failed"):
+    with pytest.raises(DungeoryError, match="CI failed"):
         pipeline.run(state)
     reworking = store.load_state("sandbox", state.session_id)
     assert reworking.stage is Stage.REWORKING
-    with pytest.raises(FactoryError, match="CI failed"):
+    with pytest.raises(DungeoryError, match="CI failed"):
         pipeline.run(reworking)
     blocked = store.load_state("sandbox", state.session_id)
     assert blocked.stage is Stage.BLOCKED_HUMAN
@@ -230,7 +230,7 @@ def test_builder_cannot_touch_brain(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     def builder(request: object, call: int) -> int:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         (request.cwd / "brain" / "stack.md").write_text("hacked\n", encoding="utf-8")
@@ -240,7 +240,7 @@ def test_builder_cannot_touch_brain(
     runner = ScriptedRunner(builder=builder)
     state = run_spec(store, sandbox_project, runner)
     approve(store, state)
-    with pytest.raises(FactoryError, match="Brain"):
+    with pytest.raises(DungeoryError, match="Brain"):
         make_pipeline(store, sandbox_project, runner).run(state)
     failed = store.load_state("sandbox", state.session_id)
     assert failed.stage is Stage.FAILED
@@ -254,7 +254,7 @@ def test_builder_without_changes_fails(
     runner = ScriptedRunner(builder=lambda request, call: 0)
     state = run_spec(store, sandbox_project, runner)
     approve(store, state)
-    with pytest.raises(FactoryError, match="no changes"):
+    with pytest.raises(DungeoryError, match="no changes"):
         make_pipeline(store, sandbox_project, runner).run(state)
     assert store.load_state("sandbox", state.session_id).stage is Stage.FAILED
 
@@ -265,7 +265,7 @@ def test_builder_failure_fails(
     runner = ScriptedRunner(builder=lambda request, call: 7)
     state = run_spec(store, sandbox_project, runner)
     approve(store, state)
-    with pytest.raises(FactoryError, match="builder failed"):
+    with pytest.raises(DungeoryError, match="builder failed"):
         make_pipeline(store, sandbox_project, runner).run(state)
     assert store.load_state("sandbox", state.session_id).stage is Stage.FAILED
 
@@ -283,7 +283,7 @@ def test_brain_change_blocks_build(
          "commit", "-q", "-m", "brain change"],
         check=True,
     )
-    with pytest.raises(FactoryError, match="Brain changed"):
+    with pytest.raises(DungeoryError, match="Brain changed"):
         make_pipeline(store, sandbox_project, runner).run(state)
     blocked = store.load_state("sandbox", state.session_id)
     assert blocked.stage is Stage.BLOCKED_HUMAN
@@ -312,7 +312,7 @@ def test_build_requires_approval(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     state = run_spec(store, sandbox_project, ScriptedRunner())
-    with pytest.raises(FactoryError, match="pending approval"):
+    with pytest.raises(DungeoryError, match="pending approval"):
         make_pipeline(store, sandbox_project, ScriptedRunner()).run(state)
 
 
@@ -324,17 +324,17 @@ def test_approved_features_must_match(
     state.approved_features = ["F-999"]
     state.transition(Stage.SPEC_APPROVED)
     store.save_state(state)
-    with pytest.raises(FactoryError, match="no longer matches"):
+    with pytest.raises(DungeoryError, match="no longer matches"):
         make_pipeline(store, sandbox_project, runner).run(state)
 
 
 def test_feature_list_with_unknown_dependency_is_invalid(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
-    from factory.schemas import Feature
+    from dungeory.schemas import Feature
 
     def spec_writer(request: object, call: int) -> None:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         bad = default_features().features[0].model_copy(update={"depends_on": ["F-999"]})
@@ -345,5 +345,5 @@ def test_feature_list_with_unknown_dependency_is_invalid(
 
     runner = ScriptedRunner(spec_writer=spec_writer)
     state = new_state(store, sandbox_project)
-    with pytest.raises(FactoryError, match="invalid artifacts"):
+    with pytest.raises(DungeoryError, match="invalid artifacts"):
         make_pipeline(store, sandbox_project, runner).run(state)

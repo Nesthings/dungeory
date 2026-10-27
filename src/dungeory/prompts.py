@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 
-from factory.brain import BrainContext
-from factory.config import Commands
-from factory.schemas import FeatureList
+from dungeory.brain import BrainContext
+from dungeory.config import Commands
+from dungeory.schemas import FeatureList
 
 
 def _brain_block(brain: BrainContext) -> str:
@@ -21,7 +21,7 @@ def spec_writer_prompt(
     brain: BrainContext,
     max_features: int = 6,
 ) -> str:
-    return f"""Eres el Spec Writer de la Software Factory para el proyecto `{project}`.
+    return f"""Eres el Spec Writer de la DUNGEORY para el proyecto `{project}`.
 
 Lee el request en `{request_path}` y el Brain. Divide el trabajo en features pequeñas
 siguiendo FDD. Debes escribir exactamente estos archivos, en el directorio actual:
@@ -71,7 +71,7 @@ def builder_prompt(
         for name, command in commands.model_dump().items()
         if command.strip()
     )
-    return f"""Eres el Builder de la Software Factory para el proyecto `{project}`.
+    return f"""Eres el Builder de la DUNGEORY para el proyecto `{project}`.
 
 Estás en un git worktree en la rama `{branch}`. Implementa TODAS las features aprobadas.
 
@@ -120,7 +120,7 @@ def reviewer_prompt(
         f"### {feature.id}\n\n{specs.get(feature.id, '')}" for feature in features.features
     )
     paths = "\n".join(f"- {path}" for path in changed_paths)
-    return f"""Eres el revisor de código de la Software Factory para `{project}`.
+    return f"""Eres el revisor de código de la DUNGEORY para `{project}`.
 
 Revisa el diff contra las specs y el Brain. Busca bugs reales, regresiones, problemas de
 seguridad y desviaciones de las decisiones registradas. No propongas refactors cosméticos.

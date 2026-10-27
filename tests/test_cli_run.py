@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from factory.cli import main
-from factory.config import ProjectConfig
-from factory.schemas import Request
-from factory.state import Stage
-from factory.store import SessionStore
+from dungeory.cli import main
+from dungeory.config import ProjectConfig
+from dungeory.schemas import Request
+from dungeory.state import Stage
+from dungeory.store import SessionStore
 from tests.support import ScriptedRunner, approve
 
 
@@ -23,7 +23,7 @@ def test_cli_run_spec_and_build(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     runner = ScriptedRunner()
-    monkeypatch.setattr("factory.cli._make_runner", lambda store, state: runner)
+    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state: runner)
     state = store.create_session(
         sandbox_project,
         Request(text="Agrega subtract y sus tests."),
@@ -57,7 +57,7 @@ def test_cli_run_spec_and_build(
     )
     built = store.load_state("sandbox", state.session_id)
     assert built.stage is Stage.REVIEWING
-    assert built.branch == f"factory/{state.session_id}"
+    assert built.branch == f"dungeory/{state.session_id}"
 
 
 def test_cli_run_returns_error_when_ci_fails(
@@ -67,14 +67,14 @@ def test_cli_run_returns_error_when_ci_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def builder(request: object, call: int) -> int:
-        from factory.runners.base import RunRequest
+        from dungeory.runners.base import RunRequest
 
         assert isinstance(request, RunRequest)
         (request.cwd / "partial.txt").write_text("partial\n", encoding="utf-8")
         return 0
 
     runner = ScriptedRunner(builder=builder)
-    monkeypatch.setattr("factory.cli._make_runner", lambda store, state: runner)
+    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state: runner)
     state = store.create_session(
         sandbox_project,
         Request(text="Agrega subtract."),

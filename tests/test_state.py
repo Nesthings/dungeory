@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from factory.errors import TransitionError
-from factory.state import SessionState, Stage
+from dungeory.errors import TransitionError
+from dungeory.state import SessionState, Stage
 
 
 def make_state(max_iterations: int = 3) -> SessionState:

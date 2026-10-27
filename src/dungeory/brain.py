@@ -5,7 +5,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from factory.errors import FactoryError
+from dungeory.errors import DungeoryError
 
 DEFAULT_MAX_CHARS = 60_000
 
@@ -31,7 +31,7 @@ def git_head(repo: Path) -> str:
         check=False,
     )
     if completed.returncode != 0:
-        raise FactoryError(f"repository has no HEAD: {completed.stderr.strip()}")
+        raise DungeoryError(f"repository has no HEAD: {completed.stderr.strip()}")
     return completed.stdout.strip()
 
 

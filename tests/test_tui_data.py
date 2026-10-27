@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from factory.config import GlobalConfig, ProjectConfig, resolve_settings
-from factory.review import Reviewer
-from factory.state import Stage
-from factory.store import SessionStore
-from factory.tui_data import Status, build_dashboard
+from dungeory.config import GlobalConfig, ProjectConfig, resolve_settings
+from dungeory.review import Reviewer
+from dungeory.state import Stage
+from dungeory.store import SessionStore
+from dungeory.tui_data import Status, build_dashboard
 from tests.support import ReviewRunner, ScriptedRunner, build_reviewing
 
 PASS = (

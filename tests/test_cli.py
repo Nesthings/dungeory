@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from factory.cli import main
-from factory.schemas import FeatureList
-from factory.state import Stage
-from factory.store import SessionStore
+from dungeory.cli import main
+from dungeory.schemas import FeatureList
+from dungeory.state import Stage
+from dungeory.store import SessionStore
 
 
 def run(home: Path, *args: str) -> int:

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from factory.runners.base import RunRequest
-from factory.schemas import RunResult
+from dungeory.runners.base import RunRequest
+from dungeory.schemas import RunResult
 
 
 @dataclass

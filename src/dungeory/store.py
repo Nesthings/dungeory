@@ -7,18 +7,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from factory.config import (
+from dungeory.config import (
     GlobalConfig,
     ProjectConfig,
     dump_global,
     dump_project,
     load_project,
 )
-from factory.errors import StoreError
-from factory.events import Event, append_event, read_events
-from factory.fs import file_lock, read_json, write_atomic, write_json
-from factory.schemas import FeatureList, Request, utcnow
-from factory.state import SessionState, Stage
+from dungeory.errors import StoreError
+from dungeory.events import Event, append_event, read_events
+from dungeory.fs import file_lock, read_json, write_atomic, write_json
+from dungeory.schemas import FeatureList, Request, utcnow
+from dungeory.state import SessionState, Stage
 
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SESSION_DIRS = ("specs", "reviews", "ci", "verdicts", "transcripts", "hermes")

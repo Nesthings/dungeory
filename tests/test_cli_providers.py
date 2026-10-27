@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from factory.cli import main
-from factory.config import ProjectConfig
-from factory.runners.base import RunRequest
-from factory.schemas import RunResult
-from factory.store import SessionStore
+from dungeory.cli import main
+from dungeory.config import ProjectConfig
+from dungeory.runners.base import RunRequest
+from dungeory.schemas import RunResult
+from dungeory.store import SessionStore
 
 
 def run(home: Path, *args: str) -> int:
@@ -63,7 +63,7 @@ def test_providers_check_uses_runner(
 ) -> None:
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "dummy")
     probe = FakeProbe()
-    monkeypatch.setattr("factory.cli._make_probe_runner", lambda store: probe)
+    monkeypatch.setattr("dungeory.cli._make_probe_runner", lambda store: probe)
     assert (
         run(
             home,

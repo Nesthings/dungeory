@@ -3,18 +3,18 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from factory.brain import load_brain
-from factory.config import ProjectConfig, ResolvedSettings
-from factory.errors import FactoryError
-from factory.fs import write_atomic, write_json
-from factory.gates.human import HumanGate, assess_human_gate
-from factory.github import GhClient, PRStatus
-from factory.prompts import reviewer_prompt
-from factory.runners.base import AgentRunner, RunConstraints, RunRequest
-from factory.schemas import Review, RunResult, Verdict
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
-from factory.worktree import WorktreeManager
+from dungeory.brain import load_brain
+from dungeory.config import ProjectConfig, ResolvedSettings
+from dungeory.errors import DungeoryError
+from dungeory.fs import write_atomic, write_json
+from dungeory.gates.human import HumanGate, assess_human_gate
+from dungeory.github import GhClient, PRStatus
+from dungeory.prompts import reviewer_prompt
+from dungeory.runners.base import AgentRunner, RunConstraints, RunRequest
+from dungeory.schemas import Review, RunResult, Verdict
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
+from dungeory.worktree import WorktreeManager
 
 MAX_DIFF_CHARS = 120_000
 REVIEW_ATTEMPTS = 2
@@ -81,7 +81,7 @@ def comment_markdown(
         )
         or "- Sin hallazgos."
     )
-    return f"""## Factory review — iteración {iteration}
+    return f"""## Dungeory review — iteración {iteration}
 
 - Veredicto: **{review.verdict}**
 - Modelo: `{provider}/{model}`
@@ -135,21 +135,21 @@ class Reviewer:
 
     def review(self, state: SessionState) -> SessionState:
         if state.stage is not Stage.REVIEWING:
-            raise FactoryError(f"cannot review from stage {state.stage.value}")
+            raise DungeoryError(f"cannot review from stage {state.stage.value}")
         session_dir = self.store.session_dir(state.project, state.session_id)
         manager = WorktreeManager(self.project.repo)
         worktree = session_dir / "worktree"
         if not worktree.is_dir():
-            raise FactoryError("session has no worktree; run the builder first")
+            raise DungeoryError("session has no worktree; run the builder first")
         base_ref = manager.resolve_base(self.project.base_branch)
         diff = manager.diff(worktree, base_ref)
         if not diff.strip():
             self._block(state, "nothing to review: diff is empty", "review.empty")
-            raise FactoryError("nothing to review: diff is empty")
+            raise DungeoryError("nothing to review: diff is empty")
         if len(diff) > MAX_DIFF_CHARS:
             reason = f"diff is too large to review ({len(diff)} characters)"
             self._block(state, reason, "review.diff_too_large")
-            raise FactoryError(reason)
+            raise DungeoryError(reason)
         changed_paths = manager.changed_paths(worktree, base_ref)
         diff_stat = manager.diff_stat(worktree, base_ref)
         brain = load_brain(self.project.repo, self.project.brain_dir)
@@ -159,7 +159,7 @@ class Reviewer:
         ):
             reason = "Brain changed during the session"
             self._block(state, reason, "brain.changed")
-            raise FactoryError(reason)
+            raise DungeoryError(reason)
         state.brain_version = brain.version
         features = self.store.load_features(state.project, state.session_id)
         specs = {
@@ -205,7 +205,7 @@ class Reviewer:
             if result.exit_code != 0:
                 reason = f"reviewer exited with {result.exit_code}"
                 self._block(state, reason, "review.run_failed")
-                raise FactoryError(
+                raise DungeoryError(
                     f"{reason}; see transcripts/reviewer"
                 )
             raw = result_text(result)
@@ -220,7 +220,7 @@ class Reviewer:
         if review is None:
             reason = "reviewer did not return a valid review: " + "; ".join(errors)
             self._block(state, reason[:2000], "review.invalid")
-            raise FactoryError(reason[:2000])
+            raise DungeoryError(reason[:2000])
 
         verdict = Verdict.from_reviews(
             [review],
@@ -266,7 +266,7 @@ class Reviewer:
         if state.pr_number is not None and self.gh is not None:
             try:
                 self.gh.comment(state.pr_number, comment_path)
-            except FactoryError as exc:
+            except DungeoryError as exc:
                 self.store.append_event(
                     state.project,
                     state.session_id,
@@ -278,7 +278,7 @@ class Reviewer:
             if verdict.next_action == "rework":
                 state.transition(Stage.REWORKING)
                 event = "review.failed"
-                action = "run `factoryctl run` and publish again"
+                action = "run `dungeory run` and publish again"
             else:
                 state.transition(
                     Stage.BLOCKED_HUMAN,
@@ -300,7 +300,7 @@ class Reviewer:
                     "iteration": state.iteration,
                 },
             )
-            raise FactoryError(
+            raise DungeoryError(
                 f"review {review.verdict}: {len(verdict.blocking_findings)} blocking findings; "
                 f"{action}"
             )
@@ -324,7 +324,7 @@ class Reviewer:
         if state.pr_number is not None and self.gh is not None:
             try:
                 pr = self.gh.mark_ready(state.pr_number)
-            except FactoryError as exc:
+            except DungeoryError as exc:
                 self.store.append_event(
                     state.project,
                     state.session_id,
@@ -357,9 +357,9 @@ class PRSync:
 
     def sync(self, state: SessionState) -> SessionState:
         if state.stage is not Stage.PR_OPENED:
-            raise FactoryError(f"cannot sync PR from stage {state.stage.value}")
+            raise DungeoryError(f"cannot sync PR from stage {state.stage.value}")
         if state.pr_number is None:
-            raise FactoryError("session has no PR number")
+            raise DungeoryError("session has no PR number")
         status: PRStatus = self.gh.status(state.pr_number)
         state.pr_state = status.state
         if status.merged:

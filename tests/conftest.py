@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from factory.config import Commands, GlobalConfig, ProjectConfig
-from factory.schemas import Feature, FeatureList, Request
-from factory.store import SessionStore
+from dungeory.config import Commands, GlobalConfig, ProjectConfig
+from dungeory.schemas import Feature, FeatureList, Request
+from dungeory.store import SessionStore
 
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
-    return tmp_path / "factory"
+    return tmp_path / "dungeory"
 
 
 @pytest.fixture

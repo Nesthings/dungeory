@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from factory.errors import StoreError
-from factory.schemas import FeatureList, Request
-from factory.state import Stage
-from factory.store import SESSION_DIRS, SessionStore
+from dungeory.errors import StoreError
+from dungeory.schemas import FeatureList, Request
+from dungeory.state import Stage
+from dungeory.store import SESSION_DIRS, SessionStore
 
 
 def test_create_session_layout(
@@ -55,11 +55,11 @@ def test_state_roundtrip(store: SessionStore, session: tuple[str, str]) -> None:
     project, session_id = session
     state = store.load_state(project, session_id)
     state.transition(Stage.SPEC_DRAFTED)
-    state.branch = "factory/demo/F-001"
+    state.branch = "dungeory/demo/F-001"
     store.save_state(state)
     loaded = store.load_state(project, session_id)
     assert loaded.stage is Stage.SPEC_DRAFTED
-    assert loaded.branch == "factory/demo/F-001"
+    assert loaded.branch == "dungeory/demo/F-001"
 
 
 def test_events_are_serialized_under_concurrency(

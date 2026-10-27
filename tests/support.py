@@ -3,12 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from factory.config import GlobalConfig, ProjectConfig, resolve_settings
-from factory.pipeline import Pipeline
-from factory.runners.base import RunRequest
-from factory.schemas import Feature, FeatureList, Request, RunResult
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
+from dungeory.config import GlobalConfig, ProjectConfig, resolve_settings
+from dungeory.pipeline import Pipeline
+from dungeory.runners.base import RunRequest
+from dungeory.schemas import Feature, FeatureList, Request, RunResult
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
 
 
 def default_features() -> FeatureList:

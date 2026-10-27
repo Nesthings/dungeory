@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from factory.errors import StoreError
+from dungeory.errors import StoreError
 
 
 @contextmanager

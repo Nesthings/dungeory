@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from factory.config import ProjectConfig
+from dungeory.config import ProjectConfig
 
 DEPENDENCY_FILES = frozenset(
     {

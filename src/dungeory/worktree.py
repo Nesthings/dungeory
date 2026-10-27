@@ -4,10 +4,10 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from factory.errors import FactoryError
+from dungeory.errors import DungeoryError
 
-COMMIT_NAME = "factory-dungeon"
-COMMIT_EMAIL = "factory-dungeon@localhost"
+COMMIT_NAME = "dungeory"
+COMMIT_EMAIL = "dungeory@localhost"
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ class WorktreeManager:
         completed = self._git(*args, cwd=cwd)
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
-            raise FactoryError(f"git {' '.join(args)} failed: {detail}")
+            raise DungeoryError(f"git {' '.join(args)} failed: {detail}")
         return completed.stdout.strip()
 
     def branch_exists(self, branch: str) -> bool:
@@ -51,10 +51,10 @@ class WorktreeManager:
     def ensure(self, path: Path, branch: str, base_branch: str) -> Worktree:
         if path.exists():
             if not (path / ".git").exists():
-                raise FactoryError(f"worktree path exists but is not a git worktree: {path}")
+                raise DungeoryError(f"worktree path exists but is not a git worktree: {path}")
             current = self.current_branch(path)
             if current != branch:
-                raise FactoryError(f"worktree is on {current}, expected {branch}")
+                raise DungeoryError(f"worktree is on {current}, expected {branch}")
             return Worktree(self.repo, path, branch, base_branch)
         self._must("rev-parse", "--verify", f"{base_branch}^{{commit}}")
         path.parent.mkdir(parents=True, exist_ok=True)

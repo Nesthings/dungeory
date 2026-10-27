@@ -5,9 +5,9 @@ import asyncio
 import pytest
 from textual.widgets import Input
 
-from factory.config import ProjectConfig
-from factory.store import SessionStore
-from factory.tui import AgentPicker, FactoryTUI
+from dungeory.config import ProjectConfig
+from dungeory.store import SessionStore
+from dungeory.tui import AgentPicker, DungeoryTUI
 from tests.support import ScriptedRunner, build_reviewing
 
 
@@ -20,7 +20,7 @@ def test_tui_renders_all_modules(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
-    app = FactoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
+    app = DungeoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
 
     async def run() -> None:
         async with app.run_test(size=(160, 50)) as pilot:
@@ -55,7 +55,7 @@ def test_tui_focus_agents_and_picker(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
-    app = FactoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
+    app = DungeoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
 
     async def run() -> None:
         async with app.run_test(size=(160, 50)) as pilot:
@@ -93,7 +93,7 @@ def test_tui_entry_creates_session(
     store: SessionStore, sandbox_project: ProjectConfig
 ) -> None:
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
-    app = FactoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
+    app = DungeoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
     before = len(store.list_sessions("sandbox"))
 
     async def run() -> None:

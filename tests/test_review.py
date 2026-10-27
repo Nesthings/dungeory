@@ -6,20 +6,20 @@ from pathlib import Path
 
 import pytest
 
-from factory.cli import main
-from factory.config import GlobalConfig, ProjectConfig, resolve_settings
-from factory.errors import FactoryError
-from factory.github import GhClient
-from factory.review import (
+from dungeory.cli import main
+from dungeory.config import GlobalConfig, ProjectConfig, resolve_settings
+from dungeory.errors import DungeoryError
+from dungeory.github import GhClient
+from dungeory.review import (
     PRSync,
     Reviewer,
     extract_json_object,
     parse_review,
     result_text,
 )
-from factory.schemas import RunResult
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
+from dungeory.schemas import RunResult
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
 from tests.support import (
     ReviewRunner,
     ScriptedRunner,
@@ -87,7 +87,7 @@ def test_review_fail_reworks(
 ) -> None:
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
     reviewer = make_reviewer(store, sandbox_project, ReviewRunner([FAIL]))
-    with pytest.raises(FactoryError, match="blocking findings"):
+    with pytest.raises(DungeoryError, match="blocking findings"):
         reviewer.review(state)
     failed = store.load_state("sandbox", state.session_id)
     assert failed.stage is Stage.REWORKING
@@ -104,7 +104,7 @@ def test_review_fail_escalates_at_limit(
     state.iteration = state.max_iterations
     store.save_state(state)
     reviewer = make_reviewer(store, sandbox_project, ReviewRunner([FAIL]))
-    with pytest.raises(FactoryError, match="human review required"):
+    with pytest.raises(DungeoryError, match="human review required"):
         reviewer.review(state)
     blocked = store.load_state("sandbox", state.session_id)
     assert blocked.stage is Stage.BLOCKED_HUMAN
@@ -129,7 +129,7 @@ def test_review_blocks_after_invalid_json(
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
     runner = ReviewRunner(["not json", "still not json"])
     reviewer = make_reviewer(store, sandbox_project, runner)
-    with pytest.raises(FactoryError, match="valid review"):
+    with pytest.raises(DungeoryError, match="valid review"):
         reviewer.review(state)
     blocked = store.load_state("sandbox", state.session_id)
     assert blocked.stage is Stage.BLOCKED_HUMAN
@@ -146,7 +146,7 @@ def test_reviewer_failure_blocks(
         sandbox_project,
         ReviewRunner([PASS], exit_code=1),
     )
-    with pytest.raises(FactoryError, match="reviewer exited"):
+    with pytest.raises(DungeoryError, match="reviewer exited"):
         reviewer.review(state)
     assert store.load_state("sandbox", state.session_id).stage is Stage.BLOCKED_HUMAN
 
@@ -161,7 +161,7 @@ def test_review_blocks_huge_diff(
     )
     runner = ReviewRunner([PASS])
     reviewer = make_reviewer(store, sandbox_project, runner)
-    with pytest.raises(FactoryError, match="too large"):
+    with pytest.raises(DungeoryError, match="too large"):
         reviewer.review(state)
     blocked = store.load_state("sandbox", state.session_id)
     assert blocked.stage is Stage.BLOCKED_HUMAN
@@ -182,7 +182,7 @@ def test_review_blocks_brain_change(
         check=True,
     )
     reviewer = make_reviewer(store, sandbox_project, ReviewRunner([PASS]))
-    with pytest.raises(FactoryError, match="Brain changed"):
+    with pytest.raises(DungeoryError, match="Brain changed"):
         reviewer.review(state)
     assert store.load_state("sandbox", state.session_id).stage is Stage.BLOCKED_HUMAN
 
@@ -302,9 +302,9 @@ def test_cli_review(
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
     fake_gh = make_fake_gh(tmp_path / "gh")
     runner = ReviewRunner([PASS])
-    monkeypatch.setattr("factory.cli._make_runner", lambda store, state: runner)
+    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state: runner)
     monkeypatch.setattr(
-        "factory.cli._make_gh_client",
+        "dungeory.cli._make_gh_client",
         lambda project: GhClient(gh_bin=str(fake_gh), repo="acme/demo", cwd=project.repo),
     )
     assert (

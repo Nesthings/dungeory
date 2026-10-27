@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from factory.errors import TransitionError
+from dungeory.errors import TransitionError
 
 
 def utcnow() -> datetime:

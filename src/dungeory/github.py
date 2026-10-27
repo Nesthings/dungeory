@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from factory.errors import FactoryError
+from dungeory.errors import DungeoryError
 
 
 @dataclass(frozen=True)
@@ -84,10 +84,10 @@ class GhClient:
                 check=False,
             )
         except FileNotFoundError as exc:
-            raise FactoryError(f"gh binary not found: {self.gh_bin}") from exc
+            raise DungeoryError(f"gh binary not found: {self.gh_bin}") from exc
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
-            raise FactoryError(f"gh {' '.join(args[:2])} failed: {detail}")
+            raise DungeoryError(f"gh {' '.join(args[:2])} failed: {detail}")
         return completed.stdout.strip()
 
     def view(self, number: int) -> PRInfo:
@@ -97,7 +97,7 @@ class GhClient:
         try:
             payload = json.loads(output)
         except json.JSONDecodeError as exc:
-            raise FactoryError(f"gh pr view returned invalid JSON: {exc}") from exc
+            raise DungeoryError(f"gh pr view returned invalid JSON: {exc}") from exc
         return PRInfo.from_payload(payload)
 
     def find_open_pr(self, head: str) -> PRInfo | None:
@@ -116,7 +116,7 @@ class GhClient:
         try:
             payload = json.loads(output or "[]")
         except json.JSONDecodeError as exc:
-            raise FactoryError(f"gh pr list returned invalid JSON: {exc}") from exc
+            raise DungeoryError(f"gh pr list returned invalid JSON: {exc}") from exc
         if not isinstance(payload, list) or not payload:
             return None
         return PRInfo.from_payload(payload[0])
@@ -146,7 +146,7 @@ class GhClient:
         )
         url = output.splitlines()[-1].strip() if output else ""
         if "/pull/" not in url:
-            raise FactoryError(f"unexpected gh pr create output: {output!r}")
+            raise DungeoryError(f"unexpected gh pr create output: {output!r}")
         number = int(url.rstrip("/").rsplit("/", 1)[-1])
         return self.view(number)
 
@@ -187,7 +187,7 @@ class GhClient:
         try:
             payload = json.loads(output)
         except json.JSONDecodeError as exc:
-            raise FactoryError(f"gh pr view returned invalid JSON: {exc}") from exc
+            raise DungeoryError(f"gh pr view returned invalid JSON: {exc}") from exc
         return PRStatus.from_payload(payload)
 
     def comment(self, number: int, body_file: Path) -> None:

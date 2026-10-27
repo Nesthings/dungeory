@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Hermes as a headless worker for the factory MVP.
+"""Validate Hermes as a headless worker for DUNGEORY MVP.
 
 The script only uses the standard library so it can run before the project
 dependencies are installed. It never prints or persists the provider key: the

@@ -5,9 +5,9 @@ import os
 import stat
 from pathlib import Path
 
-from factory.config import ModelTarget
-from factory.runners.base import RunConstraints, RunRequest
-from factory.runners.hermes import HermesRunner, extract_result, parse_stream
+from dungeory.config import ModelTarget
+from dungeory.runners.base import RunConstraints, RunRequest
+from dungeory.runners.hermes import HermesRunner, extract_result, parse_stream
 
 
 def test_parse_stream_and_result() -> None:
@@ -37,9 +37,9 @@ def test_runner_writes_provider_env_and_transcript(tmp_path: Path) -> None:
         'printf "%s\\n" \'{"type": "result", "exit_code": 0, "tokens": {"total": 1}}\'\n'
         'printf "session_id: test\\n" >&2\n',
     )
-    factory_home = tmp_path / "factory"
-    factory_home.mkdir()
-    (factory_home / ".env").write_text(
+    dungeory_home = tmp_path / "dungeory"
+    dungeory_home.mkdir()
+    (dungeory_home / ".env").write_text(
         "OPENCODE_GO_API_KEY=dummy-key\n", encoding="utf-8"
     )
     profile_root = tmp_path / "session" / "hermes"
@@ -47,7 +47,7 @@ def test_runner_writes_provider_env_and_transcript(tmp_path: Path) -> None:
     cwd.mkdir()
     runner = HermesRunner(
         profile_root=profile_root,
-        factory_home=factory_home,
+        dungeory_home=dungeory_home,
         hermes_bin=str(script),
         transcript_root=tmp_path / "session" / "transcripts",
     )
@@ -94,16 +94,16 @@ def test_runner_falls_back_to_second_provider(tmp_path: Path) -> None:
         '  printf "%s\\n" \'{"type": "result", "exit_code": 0, "text": "OK"}\'\n'
         'fi\n',
     )
-    factory_home = tmp_path / "factory"
-    factory_home.mkdir()
-    (factory_home / ".env").write_text(
+    dungeory_home = tmp_path / "dungeory"
+    dungeory_home.mkdir()
+    (dungeory_home / ".env").write_text(
         "ANTHROPIC_API_KEY=a\nOPENAI_API_KEY=o\n", encoding="utf-8"
     )
     cwd = tmp_path / "worktree"
     cwd.mkdir()
     runner = HermesRunner(
         profile_root=tmp_path / "profiles",
-        factory_home=factory_home,
+        dungeory_home=dungeory_home,
         hermes_bin=str(script),
         transcript_root=tmp_path / "transcripts",
     )

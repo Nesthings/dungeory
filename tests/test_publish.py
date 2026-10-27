@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from factory.config import GlobalConfig, ProjectConfig, resolve_settings
-from factory.errors import FactoryError
-from factory.gates.deterministic import CIResult, CommandResult
-from factory.github import GhClient
-from factory.publish import Publisher, render_pr_title
-from factory.state import Stage
-from factory.store import SessionStore
+from dungeory.config import GlobalConfig, ProjectConfig, resolve_settings
+from dungeory.errors import DungeoryError
+from dungeory.gates.deterministic import CIResult, CommandResult
+from dungeory.github import GhClient
+from dungeory.publish import Publisher, render_pr_title
+from dungeory.state import Stage
+from dungeory.store import SessionStore
 from tests.support import (
     ScriptedRunner,
     build_reviewing,
@@ -130,7 +130,7 @@ def test_publish_rebase_conflict_blocks(
     )
     fake_gh = make_fake_gh(tmp_path / "gh")
     publisher = make_publisher(store, sandbox_project, fake_gh)
-    with pytest.raises(FactoryError, match="rebase conflict"):
+    with pytest.raises(DungeoryError, match="rebase conflict"):
         publisher.publish(state)
     blocked = store.load_state("sandbox", state.session_id)
     assert blocked.stage is Stage.BLOCKED_HUMAN
@@ -163,10 +163,10 @@ def test_publish_ci_failure_reworks(
             ],
         )
 
-    monkeypatch.setattr("factory.publish.run_ci", failing_ci)
+    monkeypatch.setattr("dungeory.publish.run_ci", failing_ci)
     fake_gh = make_fake_gh(tmp_path / "gh")
     publisher = make_publisher(store, sandbox_project, fake_gh)
-    with pytest.raises(FactoryError, match="CI failed after rebase"):
+    with pytest.raises(DungeoryError, match="CI failed after rebase"):
         publisher.publish(state)
     reworking = store.load_state("sandbox", state.session_id)
     assert reworking.stage is Stage.REWORKING
@@ -217,7 +217,7 @@ def test_publish_is_serialized_per_project(
             ],
         )
 
-    monkeypatch.setattr("factory.publish.run_ci", slow_ci)
+    monkeypatch.setattr("dungeory.publish.run_ci", slow_ci)
     publisher = make_publisher(store, sandbox_project, fake_gh)
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(publisher.publish, [first, second]))
@@ -227,11 +227,11 @@ def test_publish_is_serialized_per_project(
 
 def test_pr_title_for_multiple_features() -> None:
     features = default_features()
-    assert render_pr_title(features) == "[factory] F-001: Add subtract"
+    assert render_pr_title(features) == "[dungeory] F-001: Add subtract"
     features.features.append(
         features.features[0].model_copy(update={"id": "F-002", "title": "Second"})
     )
-    assert render_pr_title(features) == "[factory] F-001: Add subtract (+1)"
+    assert render_pr_title(features) == "[dungeory] F-001: Add subtract (+1)"
 
 
 def test_publish_after_approval_marks_pr_ready(

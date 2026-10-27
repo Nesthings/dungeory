@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from factory.schemas import (
+from dungeory.schemas import (
     Feature,
     FeatureList,
     Finding,

@@ -7,11 +7,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from factory.config import Commands
+from dungeory.config import Commands
 
 MAX_OUTPUT = 20_000
 SECRET_MARKERS = ("TOKEN", "KEY", "SECRET", "PASSWORD", "CREDENTIAL", "PASSWD")
-SECRET_PREFIXES = ("FACTORY_", "OPENCODE_", "HERMES_")
+SECRET_PREFIXES = ("DUNGEORY_", "OPENCODE_", "HERMES_")
 
 
 class CommandResult(BaseModel):

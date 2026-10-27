@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from factory.config import ModelTarget
-from factory.schemas import RunResult
+from dungeory.config import ModelTarget
+from dungeory.schemas import RunResult
 
 
 @dataclass(frozen=True)

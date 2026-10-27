@@ -5,16 +5,16 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-from factory.brain import load_brain
-from factory.config import ProjectConfig, ResolvedSettings
-from factory.errors import FactoryError
-from factory.fs import file_lock, write_atomic, write_json
-from factory.gates.deterministic import CIResult, run_ci
-from factory.github import GhClient, PRInfo
-from factory.schemas import FeatureList
-from factory.state import SessionState, Stage
-from factory.store import SessionStore
-from factory.worktree import WorktreeManager
+from dungeory.brain import load_brain
+from dungeory.config import ProjectConfig, ResolvedSettings
+from dungeory.errors import DungeoryError
+from dungeory.fs import file_lock, write_atomic, write_json
+from dungeory.gates.deterministic import CIResult, run_ci
+from dungeory.github import GhClient, PRInfo
+from dungeory.schemas import FeatureList
+from dungeory.state import SessionState, Stage
+from dungeory.store import SessionStore
+from dungeory.worktree import WorktreeManager
 
 
 def read_request_text(path: Path) -> str:
@@ -28,7 +28,7 @@ def read_request_text(path: Path) -> str:
 
 def render_pr_title(features: FeatureList) -> str:
     first = features.features[0]
-    title = f"[factory] {first.id}: {first.title}"
+    title = f"[dungeory] {first.id}: {first.title}"
     if len(features.features) > 1:
         title += f" (+{len(features.features) - 1})"
     return title[:120]
@@ -57,7 +57,7 @@ def render_pr_body(
         f"- `{feature.id}` {feature.title} ({', '.join(feature.paths) or 'sin paths'})"
         for feature in features.features
     )
-    return f"""## Software Factory
+    return f"""## DUNGEORY
 
 | Campo | Valor |
 |---|---|
@@ -68,7 +68,7 @@ def render_pr_body(
 | Brain commit | `{brain_commit or 'n/a'}` |
 | Brain versión | `{brain_version or 'n/a'}` |
 
-Este PR es un **draft** generado por la factory. La revisión LLM y el gate humano se
+Este PR es un **draft** generado por DUNGEORY. La revisión LLM y el gate humano se
 ejecutan antes de marcarlo listo.
 
 ## Features aprobadas
@@ -123,7 +123,7 @@ class Publisher:
         )
         if check and completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
-            raise FactoryError(f"git {' '.join(args)} failed: {detail}")
+            raise DungeoryError(f"git {' '.join(args)} failed: {detail}")
         return completed
 
     def _must_git(self, *args: str, cwd: Path) -> str:
@@ -131,9 +131,9 @@ class Publisher:
 
     def publish(self, state: SessionState) -> SessionState:
         if state.stage not in {Stage.REVIEWING, Stage.APPROVED}:
-            raise FactoryError(f"cannot publish from stage {state.stage.value}")
+            raise DungeoryError(f"cannot publish from stage {state.stage.value}")
         if not state.branch:
-            raise FactoryError("session has no branch; run the builder first")
+            raise DungeoryError("session has no branch; run the builder first")
         self.store.append_event(
             state.project,
             state.session_id,
@@ -147,9 +147,9 @@ class Publisher:
 
     def _publish_locked(self, state: SessionState) -> SessionState:
         if state.stage not in {Stage.REVIEWING, Stage.APPROVED}:
-            raise FactoryError(f"cannot publish from stage {state.stage.value}")
+            raise DungeoryError(f"cannot publish from stage {state.stage.value}")
         if not state.branch:
-            raise FactoryError("session has no branch")
+            raise DungeoryError("session has no branch")
         session_dir = self.store.session_dir(state.project, state.session_id)
         worktree_path = session_dir / "worktree"
         manager = WorktreeManager(self.project.repo)
@@ -157,7 +157,7 @@ class Publisher:
 
         remote = self._git("remote", "get-url", "origin", cwd=self.project.repo, check=False)
         if remote.returncode != 0:
-            raise FactoryError("project repository has no origin remote")
+            raise DungeoryError("project repository has no origin remote")
         self._git(
             "fetch",
             "origin",
@@ -186,7 +186,7 @@ class Publisher:
                 "publish.conflict",
                 {"reason": reason, "head": old_head},
             )
-            raise FactoryError(reason)
+            raise DungeoryError(reason)
         new_head = manager.head(worktree_path)
         if new_head != old_head:
             self.store.append_event(
@@ -206,7 +206,7 @@ class Publisher:
                 "brain.changed",
                 {"reason": reason},
             )
-            raise FactoryError(reason)
+            raise DungeoryError(reason)
 
         ci = run_ci(
             worktree_path,
@@ -230,7 +230,7 @@ class Publisher:
                 event,
                 {"reason": reason, "ci_path": str(ci_path), "head": new_head},
             )
-            raise FactoryError(f"{reason}; see {ci_path}")
+            raise DungeoryError(f"{reason}; see {ci_path}")
         self.store.append_event(
             state.project,
             state.session_id,
@@ -264,7 +264,7 @@ class Publisher:
                 "publish.push_failed",
                 {"reason": detail[:2000], "head": new_head},
             )
-            raise FactoryError(f"git push failed: {detail}")
+            raise DungeoryError(f"git push failed: {detail}")
         self.store.append_event(
             state.project,
             state.session_id,

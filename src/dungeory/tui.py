@@ -12,12 +12,12 @@ from textual.widget import Widget
 from textual.widgets import Footer, Header, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from factory.config import ProjectConfig, load_global, resolve_settings
-from factory.credentials import env_names_for, provider_connected
-from factory.schemas import Request
-from factory.state import SessionState
-from factory.store import SessionStore
-from factory.tui_data import DashboardView, ModuleView, build_dashboard
+from dungeory.config import ProjectConfig, load_global, resolve_settings
+from dungeory.credentials import env_names_for, provider_connected
+from dungeory.schemas import Request
+from dungeory.state import SessionState
+from dungeory.store import SessionStore
+from dungeory.tui_data import DashboardView, ModuleView, build_dashboard
 
 STATUS_CLASSES = (
     "st-ok",
@@ -168,8 +168,8 @@ class AgentPicker(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class FactoryTUI(App[None]):
-    TITLE = "Software Factory"
+class DungeoryTUI(App[None]):
+    TITLE = "DUNGEORY"
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
         Binding("tab", "next_module", "Siguiente módulo", priority=True),
         Binding("shift+tab", "prev_module", "Módulo anterior", priority=True),

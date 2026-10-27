@@ -1,7 +1,7 @@
-# factory-dungeon
+# DUNGEORY
 
-Orquestador de una Software Factory con agentes Hermes. El estado vive fuera del repo,
-en `~/.factory` (o `FACTORY_HOME`), y cada sesión es una máquina de estados con un log de
+DUNGEORY es un orquestador de agentes Hermes para construir software. El estado vive fuera del repo,
+en `~/.dungeory` (o `DUNGEORY_HOME`), y cada sesión es una máquina de estados con un log de
 eventos auditable.
 
 Estado actual: **M0, M1, M2, M3, M4 y la TUI completos**. El pipeline escribe specs,
@@ -12,7 +12,7 @@ aplica el gate humano y lo marca listo. Falta Telegram y el endurecimiento final
 
 - Python 3.12+
 - Hermes instalado y funcionando con al menos un proveedor
-- Las API keys de los proveedores que uses, en el entorno, `$FACTORY_HOME/.env` o
+- Las API keys de los proveedores que uses, en el entorno, `$DUNGEORY_HOME/.env` o
   `~/.hermes/.env`
 - `gh` autenticado para PR, revisión y merge
 - Un bot de Telegram propio antes de M5
@@ -23,55 +23,56 @@ aplica el gate humano y lo marca listo. Falta Telegram y el endurecimiento final
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e ".[dev]"
-# opcional: credenciales en ~/.factory/.env
-cp .env.example "$HOME/.factory/.env"
+# opcional: credenciales en ~/.dungeory/.env
+mkdir -p "$HOME/.dungeory"
+cp .env.example "$HOME/.dungeory/.env"
 ```
 
 ## Uso
 
 ```bash
-# configuración global en $FACTORY_HOME/global/global.toml
-factoryctl init
+# configuración global en $DUNGEORY_HOME/global/global.toml
+dungeory init
 
 # registrar un proyecto
-factoryctl project init --slug demo --repo /ruta/al/repo --github acme/demo
+dungeory project init --slug demo --repo /ruta/al/repo --github acme/demo
 
 # crear una sesión
-factoryctl new --project demo --request "Agrega un endpoint de salud"
+dungeory new --project demo --request "Agrega un endpoint de salud"
 
 # 1) Spec Writer: features.json + specs/*.md
-factoryctl run --project demo --session <id>
+dungeory run --project demo --session <id>
 
 # revisar y aprobar la lista de features
-factoryctl approve --project demo --session <id>
+dungeory approve --project demo --session <id>
 
 # 2) Builder + CI determinista
-factoryctl run --project demo --session <id>
+dungeory run --project demo --session <id>
 
 # 3) Rebase, CI final, push y PR draft
-factoryctl publish --project demo --session <id>
+dungeory publish --project demo --session <id>
 
 # 4) Revisor de código + Approver + PR listo
-factoryctl review --project demo --session <id>
+dungeory review --project demo --session <id>
 
 # inspeccionar
-factoryctl status --project demo --session <id>
-factoryctl logs --project demo --session <id>
-factoryctl list --project demo
+dungeory status --project demo --session <id>
+dungeory logs --project demo --session <id>
+dungeory list --project demo
 
 # reanudar una sesión bloqueada o interrumpida
-factoryctl resume --project demo --session <id> --stage building --reason "..."
+dungeory resume --project demo --session <id> --stage building --reason "..."
 
 # tras mergear el PR en GitHub, cerrar la sesión
-factoryctl sync-pr --project demo --session <id>
+dungeory sync-pr --project demo --session <id>
 
 # proveedores por módulo
-factoryctl providers list --project demo
-factoryctl providers check --project demo --role builder
+dungeory providers list --project demo
+dungeory providers check --project demo --role builder
 
 # dashboard de solo lectura
-factoryctl tui --project demo
-factoryctl tui --project demo --session <id>
+dungeory tui --project demo
+dungeory tui --project demo --session <id>
 ```
 
 El flujo de M4 termina en `pr_opened`: el revisor LLM aprobó, el PR quedó listo y el gate
@@ -80,12 +81,12 @@ revisor encuentra un hallazgo `high` o `critical`, vuelve a `reworking` y el loo
 tope de iteraciones.
 
 Los requests que no vienen de la CLI se crean como `blocked_human` hasta que un humano
-los revisa. `factoryctl resume --stage spec_drafted` es la aprobación explícita.
+los revisa. `dungeory resume --stage spec_drafted` es la aprobación explícita.
 
 ## Layout de datos
 
 ```text
-$FACTORY_HOME/
+$DUNGEORY_HOME/
   global/global.toml
   projects/<slug>/
     project.toml
@@ -109,7 +110,7 @@ también se serializa con `flock`, pensado para varios workers y para la TUI fut
 
 ## Proveedores por módulo
 
-Hermes sigue siendo la base: la factory no habla con los SDKs de cada proveedor, solo le
+Hermes sigue siendo la base: DUNGEORY no habla con los SDKs de cada proveedor, solo le
 pasa `--provider` y `--model` por rol. Cada rol puede usar un proveedor, un modelo y una
 cadena de fallbacks distintos.
 
@@ -138,14 +139,14 @@ Roles disponibles: `gatekeeper`, `spec_writer`, `builder`, `security`, `ux`, `ui
 Si un proyecto no define `[roles.*]`, hereda la configuración global. Los proyectos con
 el antiguo `[models]` se migran automáticamente a `opencode-go`.
 
-Las credenciales se buscan en este orden: entorno del proceso, `$FACTORY_HOME/.env` y
+Las credenciales se buscan en este orden: entorno del proceso, `$DUNGEORY_HOME/.env` y
 `~/.hermes/.env`. El runner copia al perfil de la sesión solo las keys de los proveedores
 de la cadena, con permisos `0600`. Si el proveedor principal falla, se reintenta con el
 siguiente fallback y se guardan todos los intentos en `state`/`transcripts`.
 
 ```bash
-factoryctl providers list --project sandbox
-factoryctl providers check --project sandbox --role builder
+dungeory providers list --project sandbox
+dungeory providers check --project sandbox --role builder
 ```
 
 `list` muestra proveedor, modelo, fallbacks y si la key está presente. `check` lanza un
@@ -158,10 +159,10 @@ que copiar/renovar el `auth.json` de Hermes en el perfil efímero o usar `hermes
 
 - **Spec Writer**: perfil Hermes `sessions/<id>/hermes/spec-writer`, toolset `file`, escribe
   `features.json` y `specs/<id>.md`. Valida con pydantic y reintenta una vez.
-- **Aprobación humana**: `factoryctl approve` exige que la lista de features coincida con
+- **Aprobación humana**: `dungeory approve` exige que la lista de features coincida con
   la que se construirá.
 - **Builder**: perfil `sessions/<id>/hermes/builder`, toolsets `file,terminal`, trabaja en
-  `sessions/<id>/worktree`, rama `factory/<session>`, sin credenciales de GitHub.
+  `sessions/<id>/worktree`, rama `dungeory/<session>`, sin credenciales de GitHub.
 - **Brain**: se inyecta `brain/stack.md` y `brain/adr/*.md`; se registra commit y versión.
   Un cambio del Brain bloquea la sesión. El Builder no puede modificar `brain/`.
 - **CI determinista**: ejecuta los comandos de `[commands]` del `project.toml` en el
@@ -176,12 +177,12 @@ test = "python3 -m unittest discover -s tests -v"
 lint = "python3 -m compileall -q sandbox_math tests"
 ```
 
-El proyecto piloto es [`Nesthings/factory-sandbox`](https://github.com/Nesthings/factory-sandbox).
+El proyecto piloto es [`Nesthings/dungeory-sandbox`](https://github.com/Nesthings/dungeory-sandbox).
 
 ## Pipeline M3
 
 - **Publicación serializada**: un lock por proyecto en
-  `$FACTORY_HOME/projects/<slug>/.publish.lock` evita que dos sesiones publiquen a la vez.
+  `$DUNGEORY_HOME/projects/<slug>/.publish.lock` evita que dos sesiones publiquen a la vez.
 - **Rebase antes del push**: `git fetch origin <base>` + `git rebase origin/<base>`.
   Si hay conflicto, la sesión pasa a `blocked_human` y el worktree queda limpio.
 - **CI otra vez**: se ejecutan los comandos del proyecto sobre el árbol rebasado y se
@@ -191,7 +192,7 @@ El proyecto piloto es [`Nesthings/factory-sandbox`](https://github.com/Nesthings
   con `gh api`; si no, se crea con `gh pr create --draft`.
 - **Cuerpo del PR**: sesión, rama, Brain, features, specs, resultado de CI y request.
 
-PR de ejemplo: <https://github.com/Nesthings/factory-sandbox/pull/1>.
+PR de ejemplo: <https://github.com/Nesthings/dungeory-sandbox/pull/2>.
 
 ## Pipeline M4
 
@@ -210,22 +211,22 @@ PR de ejemplo: <https://github.com/Nesthings/factory-sandbox/pull/1>.
 - **Comentario en el PR**: el veredicto y los hallazgos se publican como comentario.
 - **PR listo**: si el revisor aprueba, `gh pr ready` saca el PR de draft y la sesión pasa
   a `pr_opened`.
-- **Cierre**: `factoryctl sync-pr` consulta el estado; mergeado -> `done`, cerrado sin
+- **Cierre**: `dungeory sync-pr` consulta el estado; mergeado -> `done`, cerrado sin
   merge -> `blocked_human`.
 
 Artefactos por iteración: `reviews/code-<iteracion>.json`, `.raw.txt`, `.md` y
 `verdicts/<iteracion>.json`.
 
-PR de ejemplo ya revisado y listo: <https://github.com/Nesthings/factory-sandbox/pull/1>.
+PR de ejemplo ya revisado y listo: <https://github.com/Nesthings/dungeory-sandbox/pull/2>.
 
 ## TUI
 
 ```bash
-factoryctl tui --project sandbox
-factoryctl tui --project sandbox --session 20261027-180325-6731
+dungeory tui --project sandbox
+dungeory tui --project sandbox --session 20261027-180325-6731
 ```
 
-![TUI de la Software Factory](docs/tui.svg)
+![TUI de la DUNGEORY](docs/tui.svg)
 
 - **Brain** arriba a todo el ancho, con stack, ADRs, commit y versión.
 - Flujo horizontal: **The Gatekeeper → Spec Writer → Builder → [Seguridad / UX / UI /
