@@ -71,6 +71,7 @@ class Pipeline:
         brain = load_brain(self.project.repo, self.project.brain_dir)
         state.brain_commit = brain.commit
         state.brain_version = brain.version
+        spec_role = self.settings.roles.for_role("spec-writer")
         self.store.append_event(
             state.project,
             state.session_id,
@@ -78,7 +79,9 @@ class Pipeline:
             {
                 "brain_commit": brain.commit,
                 "brain_files": list(brain.files),
-                "model": self.settings.models.for_role("spec-writer"),
+                "provider": spec_role.provider,
+                "model": spec_role.model,
+                "fallbacks": [target.model_dump() for target in spec_role.fallbacks],
             },
         )
         request_path = session_dir / "request.md"
@@ -99,7 +102,9 @@ class Pipeline:
             result = self.runner.run(
                 RunRequest(
                     role="spec-writer",
-                    model=self.settings.models.for_role("spec-writer"),
+                    provider=spec_role.provider,
+                    model=spec_role.model,
+                    fallbacks=tuple(spec_role.fallbacks),
                     toolsets="file",
                     prompt=prompt,
                     cwd=session_dir,
@@ -213,6 +218,7 @@ class Pipeline:
         self.store.save_state(state)
 
         if state.stage is Stage.BUILDING:
+            builder_role = self.settings.roles.for_role("builder")
             self.store.append_event(
                 state.project,
                 state.session_id,
@@ -220,7 +226,9 @@ class Pipeline:
                 {
                     "branch": branch,
                     "iteration": state.iteration,
-                    "model": self.settings.models.for_role("builder"),
+                    "provider": builder_role.provider,
+                    "model": builder_role.model,
+                    "fallbacks": [target.model_dump() for target in builder_role.fallbacks],
                 },
             )
             prompt = builder_prompt(
@@ -235,7 +243,9 @@ class Pipeline:
             result = self.runner.run(
                 RunRequest(
                     role="builder",
-                    model=self.settings.models.for_role("builder"),
+                    provider=builder_role.provider,
+                    model=builder_role.model,
+                    fallbacks=tuple(builder_role.fallbacks),
                     toolsets="file,terminal",
                     prompt=prompt,
                     cwd=worktree.path,
@@ -276,6 +286,9 @@ class Pipeline:
                     "changed_paths": changed[:50],
                     "path_count": len(changed),
                     "duration_s": result.duration_s,
+                    "provider": result.provider,
+                    "model": result.model,
+                    "attempts": result.attempts,
                     "iteration": state.iteration,
                 },
             )

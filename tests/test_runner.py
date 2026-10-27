@@ -5,16 +5,9 @@ import os
 import stat
 from pathlib import Path
 
-import pytest
-
-from factory.errors import ConfigError
+from factory.config import ModelTarget
 from factory.runners.base import RunConstraints, RunRequest
-from factory.runners.hermes import (
-    HermesRunner,
-    extract_result,
-    load_provider_key,
-    parse_stream,
-)
+from factory.runners.hermes import HermesRunner, extract_result, parse_stream
 
 
 def test_parse_stream_and_result() -> None:
@@ -31,54 +24,36 @@ def test_parse_stream_and_result() -> None:
     assert extract_result(events) == {"type": "result", "exit_code": 0, "text": "OK"}
 
 
-def test_load_provider_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "dummy")
-    assert load_provider_key() == "dummy"
-
-
-def test_load_provider_key_from_explicit_home(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.delenv("OPENCODE_GO_API_KEY", raising=False)
-    home = tmp_path / "factory"
-    home.mkdir()
-    (home / ".env").write_text("OPENCODE_GO_API_KEY=dummy-home\n", encoding="utf-8")
-    assert load_provider_key(home) == "dummy-home"
-
-
-def test_load_provider_key_missing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.delenv("OPENCODE_GO_API_KEY", raising=False)
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    with pytest.raises(ConfigError, match="OPENCODE_GO_API_KEY"):
-        load_provider_key()
-
-
 def make_script(path: Path, body: str) -> Path:
     path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 
 
-def test_runner_invokes_binary_and_writes_transcript(tmp_path: Path) -> None:
+def test_runner_writes_provider_env_and_transcript(tmp_path: Path) -> None:
     script = make_script(
         tmp_path / "hermes",
         'printf "%s\\n" \'{"type": "system", "subtype": "init"}\'\n'
         'printf "%s\\n" \'{"type": "result", "exit_code": 0, "tokens": {"total": 1}}\'\n'
         'printf "session_id: test\\n" >&2\n',
     )
+    factory_home = tmp_path / "factory"
+    factory_home.mkdir()
+    (factory_home / ".env").write_text(
+        "OPENCODE_GO_API_KEY=dummy-key\n", encoding="utf-8"
+    )
     profile_root = tmp_path / "session" / "hermes"
     cwd = tmp_path / "worktree"
     cwd.mkdir()
     runner = HermesRunner(
         profile_root=profile_root,
-        api_key="dummy-key",
+        factory_home=factory_home,
         hermes_bin=str(script),
         transcript_root=tmp_path / "session" / "transcripts",
     )
     request = RunRequest(
         role="builder",
+        provider="opencode-go",
         model="some-model",
         toolsets="file,terminal",
         prompt="do the thing",
@@ -87,12 +62,66 @@ def test_runner_invokes_binary_and_writes_transcript(tmp_path: Path) -> None:
     )
     result = runner.run(request)
     assert result.exit_code == 0
+    assert result.provider == "opencode-go"
+    assert result.model == "some-model"
+    assert len(result.attempts) == 1
     assert result.events[-1]["type"] == "result"
     profile = profile_root / "builder"
     assert (profile / ".env").is_file()
     assert (profile / "config.yaml").is_file()
     assert (profile / "SOUL.md").is_file()
     assert os.stat(profile / ".env").st_mode & 0o777 == 0o600
-    transcripts = list((tmp_path / "session" / "transcripts" / "builder").glob("*-stdout.jsonl"))
-    assert len(transcripts) == 1
     assert "dummy-key" not in result.stderr
+    transcripts = list(
+        (tmp_path / "session" / "transcripts" / "builder").glob("*-stdout.jsonl")
+    )
+    assert len(transcripts) == 1
+
+
+def test_runner_falls_back_to_second_provider(tmp_path: Path) -> None:
+    script = make_script(
+        tmp_path / "hermes",
+        'provider=""\n'
+        'while [ $# -gt 0 ]; do\n'
+        '  case "$1" in\n'
+        '    --provider) provider="$2"; shift 2 ;;\n'
+        '    *) shift ;;\n'
+        '  esac\n'
+        'done\n'
+        'if [ "$provider" = "anthropic" ]; then\n'
+        '  printf "%s\\n" \'{"type": "result", "exit_code": 1, "text": ""}\'\n'
+        'else\n'
+        '  printf "%s\\n" \'{"type": "result", "exit_code": 0, "text": "OK"}\'\n'
+        'fi\n',
+    )
+    factory_home = tmp_path / "factory"
+    factory_home.mkdir()
+    (factory_home / ".env").write_text(
+        "ANTHROPIC_API_KEY=a\nOPENAI_API_KEY=o\n", encoding="utf-8"
+    )
+    cwd = tmp_path / "worktree"
+    cwd.mkdir()
+    runner = HermesRunner(
+        profile_root=tmp_path / "profiles",
+        factory_home=factory_home,
+        hermes_bin=str(script),
+        transcript_root=tmp_path / "transcripts",
+    )
+    request = RunRequest(
+        role="builder",
+        provider="anthropic",
+        model="claude",
+        fallbacks=(ModelTarget(provider="openai", model="gpt"),),
+        toolsets="none",
+        prompt="x",
+        cwd=cwd,
+        constraints=RunConstraints(max_turns=1, run_budget_s=30, timeout_s=30),
+    )
+    result = runner.run(request)
+    assert result.exit_code == 0
+    assert result.provider == "openai"
+    assert result.model == "gpt"
+    assert [attempt["exit_code"] for attempt in result.attempts] == [1, 0]
+    profile_env = (tmp_path / "profiles" / "builder" / ".env").read_text(encoding="utf-8")
+    assert "ANTHROPIC_API_KEY=a" in profile_env
+    assert "OPENAI_API_KEY=o" in profile_env

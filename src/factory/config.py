@@ -9,21 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from factory.errors import ConfigError
 
-DEFAULT_GLOBAL: dict[str, Any] = {
-    "models": {
-        "default": "deepseek-v4.1-flash",
-        "spec_writer": "kimi-k3.1-pro",
-        "builder": "deepseek-v4-pro",
-        "reviewer": "glm-5.3",
-        "reviewer_secondary": "grok-4.7",
-    },
-    "limits": {
-        "max_iterations": 3,
-        "run_timeout_s": 900,
-        "max_turns": 40,
-        "run_budget_s": 600,
-    },
-}
+DEFAULT_PROVIDER = "opencode-go"
 
 
 def factory_home() -> Path:
@@ -41,6 +27,8 @@ class Limits(BaseModel):
 
 
 class ModelConfig(BaseModel):
+    """Legacy per-role model names, kept for migrating old project files."""
+
     model_config = ConfigDict(extra="forbid")
 
     default: str = "deepseek-v4.1-flash"
@@ -65,6 +53,70 @@ class ModelConfig(BaseModel):
         return self.default
 
 
+class ModelTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = DEFAULT_PROVIDER
+    model: str
+
+    @field_validator("provider", "model")
+    @classmethod
+    def _non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("provider and model cannot be empty")
+        return value.strip()
+
+
+class RoleModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = DEFAULT_PROVIDER
+    model: str
+    fallbacks: list[ModelTarget] = Field(default_factory=list)
+
+    @field_validator("provider", "model")
+    @classmethod
+    def _non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("provider and model cannot be empty")
+        return value.strip()
+
+    def targets(self) -> list[ModelTarget]:
+        return [ModelTarget(provider=self.provider, model=self.model), *self.fallbacks]
+
+
+def _role(provider: str, model: str) -> RoleModel:
+    return RoleModel(provider=provider, model=model)
+
+
+class RolesConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gatekeeper: RoleModel = Field(
+        default_factory=lambda: _role(DEFAULT_PROVIDER, "deepseek-v4.1-flash")
+    )
+    spec_writer: RoleModel = Field(
+        default_factory=lambda: _role(DEFAULT_PROVIDER, "kimi-k3.1-pro")
+    )
+    builder: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "deepseek-v4-pro"))
+    security: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
+    ux: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
+    ui: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
+    code: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
+    approver: RoleModel = Field(default_factory=lambda: _role("deterministic", "rules"))
+    reviewer_secondary: RoleModel = Field(
+        default_factory=lambda: _role(DEFAULT_PROVIDER, "grok-4.7")
+    )
+
+    def for_role(self, role: str) -> RoleModel:
+        key = role.replace("-", "_")
+        if key in type(self).model_fields:
+            value = getattr(self, key)
+            if isinstance(value, RoleModel):
+                return value
+        return self.gatekeeper
+
+
 class Commands(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -84,8 +136,9 @@ class TelegramConfig(BaseModel):
 class GlobalConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    models: ModelConfig = Field(default_factory=ModelConfig)
+    roles: RolesConfig = Field(default_factory=RolesConfig)
     limits: Limits = Field(default_factory=Limits)
+    models: ModelConfig = Field(default_factory=ModelConfig)
 
 
 class ProjectConfig(BaseModel):
@@ -98,9 +151,10 @@ class ProjectConfig(BaseModel):
     brain_dir: str = "brain"
     approval: Literal["pr", "direct"] = "pr"
     commands: Commands = Field(default_factory=Commands)
-    models: ModelConfig = Field(default_factory=ModelConfig)
+    roles: RolesConfig = Field(default_factory=RolesConfig)
     limits: Limits = Field(default_factory=Limits)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
+    models: ModelConfig = Field(default_factory=ModelConfig)
 
     @field_validator("slug")
     @classmethod
@@ -121,7 +175,7 @@ class ProjectConfig(BaseModel):
 
 
 class ResolvedSettings(BaseModel):
-    models: ModelConfig
+    roles: RolesConfig
     limits: Limits
 
 
@@ -138,34 +192,72 @@ def _read_toml(path: Path) -> dict[str, Any]:
     return payload
 
 
+def _migrate_legacy_models(payload: dict[str, Any]) -> dict[str, Any]:
+    if "roles" in payload:
+        return payload
+    models = payload.get("models")
+    if not isinstance(models, dict):
+        return payload
+    migrated: dict[str, Any] = {}
+    if isinstance(models.get("default"), str):
+        migrated["gatekeeper"] = {"provider": DEFAULT_PROVIDER, "model": models["default"]}
+    if isinstance(models.get("spec_writer"), str):
+        migrated["spec_writer"] = {
+            "provider": DEFAULT_PROVIDER,
+            "model": models["spec_writer"],
+        }
+    if isinstance(models.get("builder"), str):
+        migrated["builder"] = {"provider": DEFAULT_PROVIDER, "model": models["builder"]}
+    if isinstance(models.get("reviewer"), str):
+        migrated["code"] = {"provider": DEFAULT_PROVIDER, "model": models["reviewer"]}
+    if isinstance(models.get("reviewer_secondary"), str):
+        migrated["reviewer_secondary"] = {
+            "provider": DEFAULT_PROVIDER,
+            "model": models["reviewer_secondary"],
+        }
+    if migrated:
+        payload = {**payload, "roles": migrated}
+    return payload
+
+
 def load_global(path: Path | None = None) -> GlobalConfig:
     config_path = path or factory_home() / "global" / "global.toml"
     if not config_path.is_file():
-        return GlobalConfig.model_validate(DEFAULT_GLOBAL)
+        return GlobalConfig()
     try:
-        return GlobalConfig.model_validate(_read_toml(config_path))
+        payload = _migrate_legacy_models(_read_toml(config_path))
+        return GlobalConfig.model_validate(payload)
     except ValueError as exc:
         raise ConfigError(f"invalid global configuration: {exc}") from exc
 
 
 def load_project(path: Path) -> ProjectConfig:
     try:
-        return ProjectConfig.model_validate(_read_toml(path))
+        payload = _migrate_legacy_models(_read_toml(path))
+        return ProjectConfig.model_validate(payload)
     except ValueError as exc:
         raise ConfigError(f"invalid project configuration: {exc}") from exc
 
 
+def merge_roles(global_roles: RolesConfig, project_roles: RolesConfig) -> RolesConfig:
+    data: dict[str, Any] = {}
+    project_set = project_roles.model_fields_set
+    for name in type(global_roles).model_fields:
+        base = getattr(global_roles, name).model_dump()
+        if name in project_set:
+            override = getattr(project_roles, name)
+            base.update(override.model_dump(exclude_unset=True))
+        data[name] = RoleModel.model_validate(base)
+    return RolesConfig.model_validate(data)
+
+
 def resolve_settings(global_config: GlobalConfig, project: ProjectConfig) -> ResolvedSettings:
-    model_data = {
-        **global_config.models.model_dump(),
-        **project.models.model_dump(exclude_unset=True),
-    }
     limit_data = {
         **global_config.limits.model_dump(),
         **project.limits.model_dump(exclude_unset=True),
     }
     return ResolvedSettings(
-        models=ModelConfig.model_validate(model_data),
+        roles=merge_roles(global_config.roles, project.roles),
         limits=Limits.model_validate(limit_data),
     )
 
@@ -178,13 +270,40 @@ def _toml_value(value: object) -> str:
     if isinstance(value, str):
         escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
         return f'"{escaped}"'
+    if isinstance(value, list):
+        items = ", ".join(_toml_value(item) for item in value)
+        return f"[{items}]"
+    if isinstance(value, dict):
+        items = ", ".join(f"{key} = {_toml_value(item)}" for key, item in value.items())
+        return f"{{ {items} }}"
     raise TypeError(f"unsupported TOML value: {type(value).__name__}")
 
 
+def _dump_roles(roles: RolesConfig) -> list[str]:
+    lines: list[str] = []
+    for name in type(roles).model_fields:
+        role = getattr(roles, name)
+        lines.extend(
+            [
+                "",
+                f"[roles.{name}]",
+                f"provider = {_toml_value(role.provider)}",
+                f"model = {_toml_value(role.model)}",
+            ]
+        )
+        if role.fallbacks:
+            lines.append(
+                "fallbacks = ["
+                + ", ".join(
+                    _toml_value(fallback.model_dump()) for fallback in role.fallbacks
+                )
+                + "]"
+            )
+    return lines
+
+
 def dump_global(config: GlobalConfig) -> str:
-    lines = ["[models]"]
-    for key, value in config.models.model_dump().items():
-        lines.append(f"{key} = {_toml_value(value)}")
+    lines = _dump_roles(config.roles)
     lines.extend(["", "[limits]"])
     for key, value in config.limits.model_dump().items():
         lines.append(f"{key} = {_toml_value(value)}")
@@ -207,10 +326,7 @@ def dump_project(project: ProjectConfig, *, include_defaults: bool = True) -> st
         lines.append(f"{key} = {_toml_value(value)}")
 
     if include_defaults:
-        lines.extend(["", "[models]"])
-        for key, value in project.models.model_dump().items():
-            lines.append(f"{key} = {_toml_value(value)}")
-
+        lines.extend(_dump_roles(project.roles))
         lines.extend(["", "[limits]"])
         for key, value in project.limits.model_dump().items():
             lines.append(f"{key} = {_toml_value(value)}")

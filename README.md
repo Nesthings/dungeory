@@ -11,8 +11,9 @@ aplica el gate humano y lo marca listo. Falta Telegram y el endurecimiento final
 ## Requisitos
 
 - Python 3.12+
-- Hermes instalado y autenticado contra `opencode-go`
-- `OPENCODE_GO_API_KEY` en el entorno o en `~/.hermes/.env`
+- Hermes instalado y funcionando con al menos un proveedor
+- Las API keys de los proveedores que uses, en el entorno, `$FACTORY_HOME/.env` o
+  `~/.hermes/.env`
 - `gh` autenticado para PR, revisión y merge
 - Un bot de Telegram propio antes de M5
 
@@ -22,7 +23,8 @@ aplica el gate humano y lo marca listo. Falta Telegram y el endurecimiento final
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e ".[dev]"
-cp .env.example .env
+# opcional: credenciales en ~/.factory/.env
+cp .env.example "$HOME/.factory/.env"
 ```
 
 ## Uso
@@ -63,6 +65,10 @@ factoryctl resume --project demo --session <id> --stage building --reason "..."
 # tras mergear el PR en GitHub, cerrar la sesión
 factoryctl sync-pr --project demo --session <id>
 
+# proveedores por módulo
+factoryctl providers list --project demo
+factoryctl providers check --project demo --role builder
+
 # dashboard de solo lectura
 factoryctl tui --project demo
 factoryctl tui --project demo --session <id>
@@ -100,6 +106,53 @@ $FACTORY_HOME/
 
 `state.json` se escribe de forma atómica y bajo lock. `events.jsonl` es append-only y
 también se serializa con `flock`, pensado para varios workers y para la TUI futura.
+
+## Proveedores por módulo
+
+Hermes sigue siendo la base: la factory no habla con los SDKs de cada proveedor, solo le
+pasa `--provider` y `--model` por rol. Cada rol puede usar un proveedor, un modelo y una
+cadena de fallbacks distintos.
+
+```toml
+[roles.gatekeeper]
+provider = "opencode-go"
+model = "deepseek-v4.1-flash"
+
+[roles.spec_writer]
+provider = "anthropic"
+model = "claude-sonnet-4.6"
+fallbacks = [{ provider = "openrouter", model = "anthropic/claude-sonnet-4.6" }]
+
+[roles.builder]
+provider = "openai"
+model = "gpt-5.4"
+fallbacks = [{ provider = "openrouter", model = "openai/gpt-5.4" }]
+
+[roles.code]
+provider = "gemini"   # alias válido: "google"
+model = "gemini-3-pro"
+```
+
+Roles disponibles: `gatekeeper`, `spec_writer`, `builder`, `security`, `ux`, `ui`,
+`code`, `approver` y `reviewer_secondary`. Los defaults actuales usan `opencode-go`.
+Si un proyecto no define `[roles.*]`, hereda la configuración global. Los proyectos con
+el antiguo `[models]` se migran automáticamente a `opencode-go`.
+
+Las credenciales se buscan en este orden: entorno del proceso, `$FACTORY_HOME/.env` y
+`~/.hermes/.env`. El runner copia al perfil de la sesión solo las keys de los proveedores
+de la cadena, con permisos `0600`. Si el proveedor principal falla, se reintenta con el
+siguiente fallback y se guardan todos los intentos en `state`/`transcripts`.
+
+```bash
+factoryctl providers list --project sandbox
+factoryctl providers check --project sandbox --role builder
+```
+
+`list` muestra proveedor, modelo, fallbacks y si la key está presente. `check` lanza un
+one-shot mínimo de Hermes por target y reporta OK/error, latencia e intentos.
+
+Esta fase cubre API keys. Para proveedores OAuth (por ejemplo Nous o Claude Code) habrá
+que copiar/renovar el `auth.json` de Hermes en el perfil efímero o usar `hermes proxy`.
 
 ## Pipeline M2
 
@@ -185,12 +238,14 @@ factoryctl tui --project sandbox --session 20261027-180325-6731
 - **Shift+Tab** (o Shift+←/→) cambia el módulo enfocado; **Tab** avanza.
 - **Ctrl+N** lleva el foco al cuadro de texto de The Gatekeeper. Escribe un request y
   pulsa **Enter** para crear una sesión nueva; no lanza el pipeline automáticamente.
-- **/** abre el selector de agentes disponibles (`spec-writer`, `builder`, `código`,
-  `approver`). Enter conecta el agente y el indicador verde aparece abajo.
+- **/** abre el selector de agentes por módulo (`gatekeeper`, `spec-writer`, `builder`,
+  `security`, `ux`, `ui`, `código`, `approver`). Muestra proveedor/modelo y marca en
+  verde los que tienen credencial. Enter conecta el agente.
 - También puedes hacer clic en un módulo para enfocarlo; si tiene agente, lo selecciona.
 - `r` refresca, `q` sale. La TUI es de solo lectura salvo el alta de requests y refresca
   cada 2 segundos.
-- Los revisores Seguridad/UX/UI aparecen como pendientes: aún no tienen agente.
+- Los revisores Seguridad/UX/UI aparecen como `pendiente`: ya tienen proveedor/modelo
+  configurado, pero su revisión todavía no está implementada.
 
 ## Desarrollo
 

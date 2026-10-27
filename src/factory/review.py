@@ -70,6 +70,7 @@ def comment_markdown(
     gate: HumanGate,
     *,
     iteration: int,
+    provider: str,
     model: str,
 ) -> str:
     findings = (
@@ -83,7 +84,7 @@ def comment_markdown(
     return f"""## Factory review — iteración {iteration}
 
 - Veredicto: **{review.verdict}**
-- Modelo: `{model}`
+- Modelo: `{provider}/{model}`
 - Gate humano: **{'requerido' if gate.human_required else 'no requerido'}**
   {('(' + '; '.join(gate.reasons) + ')') if gate.reasons else ''}
 - Diff: {gate.diff_lines} líneas
@@ -177,7 +178,8 @@ class Reviewer:
             changed_paths=changed_paths,
             brain=brain,
         )
-        model = self.settings.models.for_role("reviewer")
+        review_role = self.settings.roles.for_role("code")
+        model = review_role.model
         review: Review | None = None
         raw = ""
         errors: list[str] = []
@@ -191,7 +193,9 @@ class Reviewer:
             result = self.runner.run(
                 RunRequest(
                     role="reviewer",
-                    model=model,
+                    provider=review_role.provider,
+                    model=review_role.model,
+                    fallbacks=tuple(review_role.fallbacks),
                     toolsets="none",
                     prompt=attempt_prompt,
                     cwd=worktree,
@@ -240,7 +244,10 @@ class Reviewer:
                     "lines": diff_line_count(diff),
                     "paths": changed_paths,
                 },
+                "provider": review_role.provider,
                 "model": model,
+                "fallbacks": [target.model_dump() for target in review_role.fallbacks],
+                "attempts": result.attempts,
             },
         )
         state.review_verdict = review.verdict
@@ -251,6 +258,7 @@ class Reviewer:
             verdict,
             gate,
             iteration=state.iteration,
+            provider=review_role.provider,
             model=model,
         )
         comment_path = session_dir / "reviews" / f"code-{state.iteration}.md"

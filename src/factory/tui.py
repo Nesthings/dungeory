@@ -13,6 +13,7 @@ from textual.widgets import Footer, Header, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from factory.config import ProjectConfig, load_global, resolve_settings
+from factory.credentials import env_names_for, provider_connected
 from factory.schemas import Request
 from factory.state import SessionState
 from factory.store import SessionStore
@@ -75,17 +76,28 @@ class AgentOption:
     key: str
     module: str
     label: str
+    role: str
+    provider: str
     model: str
+    connected: bool
+    implemented: bool
+
+    @property
+    def display(self) -> str:
+        suffix = "" if self.implemented else "  · pendiente"
+        return f"{self.label}  ·  {self.provider}/{self.model}{suffix}"
 
 
-AGENTS = (
-    AgentOption("spec-writer", "spec", "Spec Writer", "kimi-k3.1-pro"),
-    AgentOption("builder", "builder", "Builder", "deepseek-v4-pro"),
-    AgentOption("code", "code", "Código", "glm-5.3"),
-    AgentOption("approver", "approver", "Approver", "determinista"),
+AGENT_MODULES = (
+    ("gatekeeper", "entrada", "Gatekeeper", "gatekeeper", True),
+    ("spec-writer", "spec", "Spec Writer", "spec_writer", True),
+    ("builder", "builder", "Builder", "builder", True),
+    ("security", "security", "Seguridad", "security", False),
+    ("ux", "ux", "UX", "ux", False),
+    ("ui", "ui", "UI", "ui", False),
+    ("code", "code", "Código", "code", True),
+    ("approver", "approver", "Approver", "approver", True),
 )
-AGENT_BY_KEY = {agent.key: agent for agent in AGENTS}
-MODULE_AGENT = {agent.module: agent.key for agent in AGENTS}
 DEFAULT_AGENT = "code"
 
 
@@ -114,8 +126,9 @@ class AgentPicker(ModalScreen[str | None]):
         ("escape", "cancel", "Cancelar"),
     ]
 
-    def __init__(self, selected: str | None) -> None:
+    def __init__(self, agents: tuple[AgentOption, ...], selected: str | None) -> None:
         super().__init__()
+        self.agents = agents
         self.selected = selected
 
     def compose(self) -> ComposeResult:
@@ -127,15 +140,19 @@ class AgentPicker(ModalScreen[str | None]):
             )
             yield OptionList(
                 *[
-                    Option(f"{agent.label}  ·  {agent.model}", id=agent.key)
-                    for agent in AGENTS
+                    Option(
+                        ("● " if agent.connected else "○ ") + agent.display,
+                        id=agent.key,
+                        disabled=not agent.connected,
+                    )
+                    for agent in self.agents
                 ],
                 id="agent-options",
             )
 
     def on_mount(self) -> None:
         options = self.query_one("#agent-options", OptionList)
-        for index, agent in enumerate(AGENTS):
+        for index, agent in enumerate(self.agents):
             if agent.key == self.selected:
                 options.highlighted = index
                 break
@@ -329,10 +346,31 @@ class FactoryTUI(App[None]):
         self.project = project
         self.session_id = session_id
         self.refresh_seconds = refresh_seconds
-        self.selected_agent = agent if agent in AGENT_BY_KEY else DEFAULT_AGENT
-        self.gate_frame = 0
         self.settings = resolve_settings(load_global(store.global_config_path()), project)
+        self.agents = self._build_agents()
+        self.agents_by_key = {item.key: item for item in self.agents}
+        self.module_agent = {item.module: item.key for item in self.agents}
+        self.selected_agent = agent if agent in self.agents_by_key else DEFAULT_AGENT
+        self.gate_frame = 0
         self.sub_title = f"{project.slug}  ·  {session_id or 'última sesión'}"
+
+    def _build_agents(self) -> tuple[AgentOption, ...]:
+        agents: list[AgentOption] = []
+        for key, module, label, role, implemented in AGENT_MODULES:
+            role_model = self.settings.roles.for_role(role)
+            agents.append(
+                AgentOption(
+                    key=key,
+                    module=module,
+                    label=label,
+                    role=role,
+                    provider=role_model.provider,
+                    model=role_model.model,
+                    connected=provider_connected(role_model.provider, self.store.home),
+                    implemented=implemented,
+                )
+            )
+        return tuple(agents)
 
     def module_block(
         self,
@@ -386,7 +424,9 @@ class FactoryTUI(App[None]):
         self.refresh_view()
         self._update_agent_bar()
         self._update_gate_model()
-        self.call_after_refresh(self._focus_panel, AGENT_BY_KEY[self.selected_agent].module)
+        self.call_after_refresh(
+            self._focus_panel, self.agents_by_key[self.selected_agent].module
+        )
         self.set_interval(self.refresh_seconds, self.refresh_view)
         self.set_interval(0.45, self._animate_gate)
 
@@ -423,14 +463,14 @@ class FactoryTUI(App[None]):
         if key == "entrada":
             self.query_one("#request-input", Input).focus()
             return
-        agent_key = MODULE_AGENT.get(key)
+        agent_key = self.module_agent.get(key)
         if agent_key is not None:
             self.select_agent(agent_key)
         else:
             self._focus_panel(key)
 
     def select_agent(self, key: str) -> None:
-        agent = AGENT_BY_KEY.get(key)
+        agent = self.agents_by_key.get(key)
         if agent is None:
             return
         self.selected_agent = key
@@ -439,10 +479,22 @@ class FactoryTUI(App[None]):
         self._update_gate_model()
 
     def _update_agent_bar(self) -> None:
-        agent = AGENT_BY_KEY[self.selected_agent]
+        agent = self.agents_by_key[self.selected_agent]
         text = Text()
-        text.append("● ", style="bold #3fb950")
-        text.append(f"{agent.label} conectado", style="bold #3fb950")
+        if agent.connected:
+            text.append("● ", style="bold #3fb950")
+            text.append(
+                f"{agent.label} conectado  ·  {agent.provider}/{agent.model}",
+                style="bold #3fb950",
+            )
+        else:
+            text.append("○ ", style="bold #d29922")
+            text.append(
+                f"{agent.label} sin conexión  ·  {agent.provider}/{agent.model}",
+                style="bold #d29922",
+            )
+        if not agent.implemented:
+            text.append("  (pendiente)", style="#d29922")
         text.append(
             "   / agente  ·  Shift+Tab módulos  ·  Ctrl+N request  ·  r refrescar  ·  q salir",
             style="#8b949e",
@@ -486,13 +538,22 @@ class FactoryTUI(App[None]):
             widget = self.query_one("#gate-model", Static)
         except Exception:
             return
-        agent = AGENT_BY_KEY[self.selected_agent]
+        agent = self.agents_by_key[self.selected_agent]
         text = Text()
-        text.append("● ", style="bold #3fb950")
-        text.append(
-            f"modelo conectado · {agent.model}",
-            style="bold #3fb950",
-        )
+        if agent.connected:
+            text.append("● ", style="bold #3fb950")
+            text.append(
+                f"modelo conectado · {agent.provider}/{agent.model}",
+                style="bold #3fb950",
+            )
+        else:
+            text.append("○ ", style="bold #d29922")
+            names = env_names_for(agent.provider)
+            hint = names[0] if names else "credencial"
+            text.append(
+                f"modelo sin conexión · {agent.provider}/{agent.model}  (falta {hint})",
+                style="bold #d29922",
+            )
         widget.update(text)
 
     def _animate_gate(self) -> None:
@@ -507,7 +568,9 @@ class FactoryTUI(App[None]):
         self.refresh_view()
 
     def action_pick_agent(self) -> None:
-        self.push_screen(AgentPicker(self.selected_agent), self._agent_chosen)
+        self.push_screen(
+            AgentPicker(self.agents, self.selected_agent), self._agent_chosen
+        )
 
     def _agent_chosen(self, result: str | None) -> None:
         if result is not None:

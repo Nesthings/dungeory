@@ -242,9 +242,11 @@ def build_dashboard(
     ci = _latest_ci(session_dir, state.iteration)
     review = _latest_review(session_dir, state.iteration)
     verdict_payload = _read_json(session_dir / "verdicts" / f"{state.iteration}.json") or {}
-    review_model = (
-        str(verdict_payload.get("model", "")) if isinstance(verdict_payload, dict) else ""
-    )
+    review_model = ""
+    if isinstance(verdict_payload, dict):
+        model_name = str(verdict_payload.get("model", ""))
+        provider = str(verdict_payload.get("provider", ""))
+        review_model = f"{provider}/{model_name}" if provider and model_name else model_name
     commit = _last_build_commit(store, state)
     meta = _request_meta(session_dir / "request.md")
     request_text = (

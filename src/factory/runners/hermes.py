@@ -11,14 +11,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from factory.errors import ConfigError
+from factory.config import ModelTarget
+from factory.credentials import load_provider_env, write_profile_env
 from factory.fs import write_atomic
 from factory.runners.base import RunRequest
 from factory.schemas import RunResult
 
-HERMES_PROVIDER = "opencode-go"
-
 ROLE_SOUL = {
+    "gatekeeper": (
+        "You are The Gatekeeper of the factory. Turn the user request into a clear, "
+        "actionable brief. Do not write code."
+    ),
     "spec-writer": (
         "You are the factory Spec Writer. Split requests into small FDD features with "
         "acceptance tests. Write only features.json and specs/*.md. Never edit code."
@@ -28,32 +31,23 @@ ROLE_SOUL = {
         "worktree. Follow the Brain. Run the project tests. Never commit and never edit "
         "the brain/ directory."
     ),
+    "security": (
+        "You are the factory security reviewer. Report only blocking security findings "
+        "with file and line references."
+    ),
+    "ux": (
+        "You are the factory UX reviewer. Review flows and screenshots for blocking "
+        "usability problems."
+    ),
+    "ui": (
+        "You are the factory UI reviewer. Review rendered screenshots for blocking "
+        "visual and accessibility problems."
+    ),
     "reviewer": (
         "You are the factory code reviewer. Read the provided diff and spec, report only "
         "blocking findings, and return the requested JSON. You have no tools."
     ),
 }
-
-
-def load_provider_key(factory_home: Path | None = None) -> str:
-    key = os.environ.get("OPENCODE_GO_API_KEY", "").strip()
-    if key:
-        return key
-    candidates = []
-    if factory_home is not None:
-        candidates.append(factory_home / ".env")
-    candidates.append(Path.home() / ".hermes" / ".env")
-    for path in candidates:
-        if not path.is_file():
-            continue
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if line.startswith("OPENCODE_GO_API_KEY="):
-                value = line.split("=", 1)[1].strip().strip("\"'")
-                if value:
-                    return value
-    raise ConfigError(
-        "OPENCODE_GO_API_KEY is not set and was not found in ~/.hermes/.env"
-    )
 
 
 def parse_stream(output: str) -> list[dict[str, Any]]:
@@ -75,34 +69,50 @@ def extract_result(events: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
+def _safe_name(value: str) -> str:
+    return "".join(char if char.isalnum() or char in "._-" else "-" for char in value)
+
+
 class HermesRunner:
     def __init__(
         self,
         *,
         profile_root: Path,
-        api_key: str,
-        provider: str = HERMES_PROVIDER,
+        factory_home: Path | None = None,
         hermes_bin: str | None = None,
         transcript_root: Path | None = None,
     ) -> None:
         self.profile_root = profile_root
-        self.api_key = api_key
-        self.provider = provider
+        self.factory_home = factory_home
         self.hermes_bin = hermes_bin or shutil.which("hermes") or "hermes"
         self.transcript_root = transcript_root or profile_root.parent / "transcripts"
 
     def profile_dir(self, role: str) -> Path:
-        safe = role.replace("/", "-")
-        return self.profile_root / safe
+        return self.profile_root / _safe_name(role)
 
-    def _ensure_profile(self, role: str, model: str) -> Path:
+    @staticmethod
+    def targets(request: RunRequest) -> list[ModelTarget]:
+        chain = [ModelTarget(provider=request.provider, model=request.model)]
+        chain.extend(request.fallbacks)
+        unique: list[ModelTarget] = []
+        for target in chain:
+            if target not in unique:
+                unique.append(target)
+        return unique
+
+    def _ensure_profile(
+        self,
+        role: str,
+        primary: ModelTarget,
+        provider_env: dict[str, str],
+    ) -> Path:
         profile = self.profile_dir(role)
         (profile / "home").mkdir(parents=True, exist_ok=True)
-        write_atomic(profile / ".env", f"OPENCODE_GO_API_KEY={self.api_key}\n")
+        write_profile_env(profile, provider_env)
         config = (
             "model:\n"
-            f'  provider: "{self.provider}"\n'
-            f'  default: "{model}"\n'
+            f'  provider: "{primary.provider}"\n'
+            f'  default: "{primary.model}"\n'
             "terminal:\n"
             '  home_mode: "profile"\n'
         )
@@ -137,6 +147,8 @@ class HermesRunner:
         request: RunRequest,
         *,
         prompt_path: Path,
+        provider: str,
+        model: str,
     ) -> list[str]:
         return [
             self.hermes_bin,
@@ -146,9 +158,9 @@ class HermesRunner:
             "--query-file",
             str(prompt_path),
             "--provider",
-            self.provider,
+            provider,
             "--model",
-            request.model,
+            model,
             "--toolsets",
             request.toolsets,
             "--max-turns",
@@ -161,14 +173,21 @@ class HermesRunner:
             str(request.cwd),
         ]
 
-    def run(self, request: RunRequest) -> RunResult:
-        profile = self._ensure_profile(request.role, request.model)
-        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
-        run_dir = self.transcript_root / request.role
-        run_dir.mkdir(parents=True, exist_ok=True)
-        prompt_path = run_dir / f"{stamp}-prompt.md"
-        write_atomic(prompt_path, request.prompt)
-        command = self.build_command(request, prompt_path=prompt_path)
+    def _run_target(
+        self,
+        request: RunRequest,
+        *,
+        prompt_path: Path,
+        profile: Path,
+        target: ModelTarget,
+        attempt: int,
+    ) -> tuple[int, float, list[dict[str, Any]], str, bool]:
+        command = self.build_command(
+            request,
+            prompt_path=prompt_path,
+            provider=target.provider,
+            model=target.model,
+        )
         env = self._environment(profile)
         started = time.monotonic()
         timed_out = False
@@ -188,8 +207,12 @@ class HermesRunner:
             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
             stdout, stderr = process.communicate()
         duration = round(time.monotonic() - started, 2)
-        write_atomic(run_dir / f"{stamp}-stdout.jsonl", stdout)
-        write_atomic(run_dir / f"{stamp}-stderr.log", stderr)
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        stem = f"{stamp}-{attempt}-{_safe_name(target.provider)}-{_safe_name(target.model)}"
+        run_dir = self.transcript_root / request.role
+        run_dir.mkdir(parents=True, exist_ok=True)
+        write_atomic(run_dir / f"{stem}-stdout.jsonl", stdout)
+        write_atomic(run_dir / f"{stem}-stderr.log", stderr)
         events = parse_stream(stdout)
         result = extract_result(events)
         exit_code = process.returncode
@@ -197,11 +220,63 @@ class HermesRunner:
             exit_code = -1
         elif result is not None and isinstance(result.get("exit_code"), int):
             exit_code = int(result["exit_code"])
+        return exit_code, duration, events, stderr, timed_out
+
+    def run(self, request: RunRequest) -> RunResult:
+        targets = self.targets(request)
+        if not targets:
+            raise ValueError("request has no model targets")
+        provider_env = load_provider_env(
+            [target.provider for target in targets],
+            self.factory_home,
+        )
+        profile = self._ensure_profile(request.role, targets[0], provider_env)
+        run_dir = self.transcript_root / request.role
+        run_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        prompt_path = run_dir / f"{stamp}-prompt.md"
+        write_atomic(prompt_path, request.prompt)
+
+        attempts: list[dict[str, Any]] = []
+        last_exit = 1
+        last_events: list[dict[str, Any]] = []
+        last_stderr = ""
+        last_target = targets[-1]
+        total = 0.0
+        for index, target in enumerate(targets, start=1):
+            exit_code, duration, events, stderr, timed_out = self._run_target(
+                request,
+                prompt_path=prompt_path,
+                profile=profile,
+                target=target,
+                attempt=index,
+            )
+            total += duration
+            attempts.append(
+                {
+                    "attempt": index,
+                    "provider": target.provider,
+                    "model": target.model,
+                    "exit_code": exit_code,
+                    "duration_s": duration,
+                    "timed_out": timed_out,
+                    "stderr_tail": stderr.strip().splitlines()[-5:],
+                }
+            )
+            last_exit = exit_code
+            last_events = events
+            last_stderr = stderr
+            last_target = target
+            if exit_code == 0:
+                break
         return RunResult(
             role=request.role,
-            exit_code=exit_code,
-            duration_s=duration,
-            events=events,
-            stderr=stderr[-8000:],
+            exit_code=last_exit,
+            duration_s=round(total, 2),
+            events=last_events,
+            stderr=last_stderr[-8000:],
             artifacts=[],
+            provider=last_target.provider,
+            model=last_target.model,
+            attempts=attempts,
         )

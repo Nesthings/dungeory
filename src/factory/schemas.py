@@ -144,6 +144,9 @@ class RunResult(BaseModel):
     events: list[dict[str, Any]] = Field(default_factory=list)
     stderr: str = ""
     artifacts: list[str] = Field(default_factory=list)
+    provider: str | None = None
+    model: str | None = None
+    attempts: list[dict[str, Any]] = Field(default_factory=list)
 
     @property
     def ok(self) -> bool:

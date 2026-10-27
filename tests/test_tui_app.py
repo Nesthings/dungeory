@@ -36,7 +36,7 @@ def test_tui_renders_all_modules(
             assert str(app.query_one("#title-entrada").render()) == "THE GATEKEEPER"
             assert app.query_one("#gate-top")
             assert app.query_one("#gate-bottom")
-            assert "modelo conectado · glm-5.3" in str(
+            assert "modelo conectado · opencode-go/glm-5.3" in str(
                 app.query_one("#gate-model").render()
             )
             assert app.selected_agent == "code"
@@ -61,7 +61,7 @@ def test_tui_focus_agents_and_picker(
             assert app.selected_agent == "builder"
             assert getattr(app.focused, "module_key", None) == "builder"
             assert "Builder conectado" in str(app.query_one("#agent-bar").render())
-            assert "modelo conectado · deepseek-v4-pro" in str(
+            assert "modelo conectado · opencode-go/deepseek-v4-pro" in str(
                 app.query_one("#gate-model").render()
             )
 

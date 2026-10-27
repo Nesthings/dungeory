@@ -13,16 +13,24 @@ from factory.config import (
     GlobalConfig,
     ProjectConfig,
     ResolvedSettings,
+    RoleModel,
+    RolesConfig,
     factory_home,
     load_global,
     resolve_settings,
+)
+from factory.credentials import (
+    env_names_for,
+    missing_provider_keys,
+    provider_is_keyless,
 )
 from factory.errors import FactoryError, StoreError
 from factory.github import GhClient
 from factory.pipeline import Pipeline
 from factory.publish import Publisher
 from factory.review import PRSync, Reviewer
-from factory.runners.hermes import HermesRunner, load_provider_key
+from factory.runners.base import RunConstraints, RunRequest
+from factory.runners.hermes import HermesRunner
 from factory.schemas import Request
 from factory.state import SessionState, Stage
 from factory.store import SessionStore
@@ -109,7 +117,7 @@ def _make_runner(
     session_dir = store.session_dir(state.project, state.session_id)
     return HermesRunner(
         profile_root=session_dir / "hermes",
-        api_key=load_provider_key(store.home),
+        factory_home=store.home,
         transcript_root=session_dir / "transcripts",
     )
 
@@ -188,6 +196,112 @@ def cmd_sync_pr(args: argparse.Namespace) -> int:
     state = sync.sync(state)
     _print(state)
     return 0
+
+
+def _roles(settings: ResolvedSettings) -> list[tuple[str, RoleModel]]:
+    return [(name, getattr(settings.roles, name)) for name in RolesConfig.model_fields]
+
+
+def _key_status(provider: str, home: Path) -> str:
+    if provider_is_keyless(provider):
+        return "n/a"
+    missing = missing_provider_keys([provider], home)
+    names = env_names_for(provider)
+    if provider in missing:
+        return "falta " + " / ".join(missing[provider])
+    return "OK " + " / ".join(names)
+
+
+def cmd_providers_list(args: argparse.Namespace) -> int:
+    store = _store(args)
+    _project, settings = _load_project(store, args.project)
+    rows = []
+    for name, role in _roles(settings):
+        rows.append(
+            {
+                "role": name,
+                "provider": role.provider,
+                "model": role.model,
+                "fallbacks": [
+                    f"{target.provider}/{target.model}" for target in role.fallbacks
+                ],
+                "key": _key_status(role.provider, store.home),
+            }
+        )
+    _print({"roles": rows})
+    return 0
+
+
+def _make_probe_runner(store: SessionStore) -> HermesRunner:
+    root = store.home / "provider-checks"
+    return HermesRunner(
+        profile_root=root / "hermes",
+        factory_home=store.home,
+        transcript_root=root / "transcripts",
+    )
+
+
+def cmd_providers_check(args: argparse.Namespace) -> int:
+    store = _store(args)
+    _project, settings = _load_project(store, args.project)
+    selected = args.role
+    roles = [
+        (name, role)
+        for name, role in _roles(settings)
+        if selected in (None, name) and name != "approver"
+    ]
+    if not roles:
+        raise FactoryError(f"unknown or non-LLM role: {selected}")
+    cwd = store.home / "provider-checks" / "cwd"
+    cwd.mkdir(parents=True, exist_ok=True)
+    runner = _make_probe_runner(store)
+    results = []
+    for name, role in roles:
+        for target in role.targets():
+            key_status = _key_status(target.provider, store.home)
+            if "falta" in key_status:
+                results.append(
+                    {
+                        "role": name,
+                        "provider": target.provider,
+                        "model": target.model,
+                        "ok": False,
+                        "error": key_status,
+                    }
+                )
+                continue
+            result = runner.run(
+                RunRequest(
+                    role="probe",
+                    provider=target.provider,
+                    model=target.model,
+                    toolsets="none",
+                    prompt="Reply with exactly OK. Do not use any tools.",
+                    cwd=cwd,
+                    constraints=RunConstraints(
+                        max_turns=1,
+                        run_budget_s=60,
+                        timeout_s=120,
+                    ),
+                )
+            )
+            results.append(
+                {
+                    "role": name,
+                    "provider": result.provider,
+                    "model": result.model,
+                    "ok": result.exit_code == 0,
+                    "exit_code": result.exit_code,
+                    "duration_s": result.duration_s,
+                    "attempts": result.attempts,
+                    "error": None
+                    if result.exit_code == 0
+                    else result.stderr.strip().splitlines()[-1:]
+                    or "unknown error",
+                }
+            )
+    _print({"project": args.project, "results": results})
+    return 0 if all(item["ok"] for item in results) else 1
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -309,6 +423,19 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--project", required=True)
     publish.add_argument("--session", required=True)
     publish.set_defaults(func=cmd_publish)
+
+    providers = subparsers.add_parser("providers", help="inspect provider/model roles")
+    providers_sub = providers.add_subparsers(dest="providers_command", required=True)
+    providers_list = providers_sub.add_parser("list", help="show roles and key status")
+    providers_list.add_argument("--project", required=True)
+    providers_list.set_defaults(func=cmd_providers_list)
+    providers_check = providers_sub.add_parser(
+        "check",
+        help="run a tiny Hermes probe for each configured provider/model",
+    )
+    providers_check.add_argument("--project", required=True)
+    providers_check.add_argument("--role", default=None)
+    providers_check.set_defaults(func=cmd_providers_check)
 
     tui = subparsers.add_parser("tui", help="open the read-only factory dashboard")
     tui.add_argument("--project", required=True)

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from factory.config import ModelTarget
 from factory.schemas import RunResult
 
 
@@ -22,6 +23,8 @@ class RunRequest:
     prompt: str
     cwd: Path
     constraints: RunConstraints
+    provider: str = "opencode-go"
+    fallbacks: tuple[ModelTarget, ...] = ()
 
 
 class AgentRunner(Protocol):
