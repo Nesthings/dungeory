@@ -175,14 +175,16 @@ factoryctl tui --project sandbox --session 20261027-180325-6731
 ![TUI de la Software Factory](docs/tui.svg)
 
 - **Brain** arriba a todo el ancho, con stack, ADRs, commit y versión.
-- Flujo horizontal: **Entrada → Spec Writer → Builder → [Seguridad / UX / UI / Código] →
-  Approver**.
+- Flujo horizontal: **The Gatekeeper → Spec Writer → Builder → [Seguridad / UX / UI /
+  Código] → Approver**.
+- **The Gatekeeper** está partido en dos sub-rectángulos: arriba una animación ASCII y
+  abajo el modelo conectado con punto verde más el cuadro de texto del request.
 - Los cuatro revisores van apilados en una columna, en el orden pedido.
 - El color del borde indica el estado: verde OK, azul en curso, gris esperando, amarillo
   pendiente de una fase futura, rojo bloqueado/fallo.
 - **Shift+Tab** (o Shift+←/→) cambia el módulo enfocado; **Tab** avanza.
-- **Ctrl+N** lleva el foco al campo de texto de ENTRADA. Escribe un request y pulsa
-  **Enter** para crear una sesión nueva; no lanza el pipeline automáticamente.
+- **Ctrl+N** lleva el foco al cuadro de texto de The Gatekeeper. Escribe un request y
+  pulsa **Enter** para crear una sesión nueva; no lanza el pipeline automáticamente.
 - **/** abre el selector de agentes disponibles (`spec-writer`, `builder`, `código`,
   `approver`). Enter conecta el agente y el indicador verde aparece abajo.
 - También puedes hacer clic en un módulo para enfocarlo; si tiene agente, lo selecciona.

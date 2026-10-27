@@ -33,6 +33,12 @@ def test_tui_renders_all_modules(
                 assert app.query_one(f"#module-{key}")
             assert "st-ok" in app.query_one("#module-builder").classes
             assert "st-pending" in app.query_one("#module-security").classes
+            assert str(app.query_one("#title-entrada").render()) == "THE GATEKEEPER"
+            assert app.query_one("#gate-top")
+            assert app.query_one("#gate-bottom")
+            assert "modelo conectado · glm-5.3" in str(
+                app.query_one("#gate-model").render()
+            )
             assert app.selected_agent == "code"
             assert "Código conectado" in str(app.query_one("#agent-bar").render())
 
@@ -55,6 +61,9 @@ def test_tui_focus_agents_and_picker(
             assert app.selected_agent == "builder"
             assert getattr(app.focused, "module_key", None) == "builder"
             assert "Builder conectado" in str(app.query_one("#agent-bar").render())
+            assert "modelo conectado · deepseek-v4-pro" in str(
+                app.query_one("#gate-model").render()
+            )
 
             await pilot.press("shift+tab")
             await pilot.pause()

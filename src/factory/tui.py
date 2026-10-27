@@ -27,7 +27,7 @@ STATUS_CLASSES = (
     "st-pending",
 )
 MAIN_MODULES = (
-    ("entrada", "ENTRADA"),
+    ("entrada", "THE GATEKEEPER"),
     ("spec", "SPEC WRITER"),
     ("builder", "BUILDER"),
 )
@@ -36,6 +36,37 @@ REVIEWERS = (
     ("ux", "UX"),
     ("ui", "UI"),
     ("code", "CÓDIGO"),
+)
+
+GATE_FRAMES = (
+    r"""
+      .-----------.
+     /   o     o   \
+    |       ^       |
+     \   \_____/   /
+      '-----------'
+""",
+    r"""
+      .-----------.
+     /   -     -   \
+    |       ^       |
+     \   \_____/   /
+      '-----------'
+""",
+    r"""
+      .-----------.
+     /   O     O   \
+    |       ^       |
+     \   \_____/   /
+      '-----------'
+""",
+    r"""
+      .-----------.
+     /   u     u   \
+    |       o       |
+     \   \_____/   /
+      '-----------'
+""",
 )
 
 
@@ -202,13 +233,38 @@ class FactoryTUI(App[None]):
     .module-body {
         width: 100%;
     }
-    #request-input {
-        height: 1;
-        border: none;
+    #gate-top {
+        height: 1fr;
+        border: round #30363d;
+        content-align: center middle;
         background: #0d1117;
-        color: #e6edf3;
+    }
+    #gate-ascii {
+        width: 100%;
+        color: #3fb950;
+        text-align: center;
+    }
+    #gate-bottom {
+        height: 8;
+        border: round #30363d;
+        background: #0d1117;
         padding: 0 1;
         margin-top: 1;
+    }
+    #gate-model {
+        height: 1;
+        color: #3fb950;
+    }
+    .gate-request-label {
+        height: 1;
+        color: #8b949e;
+    }
+    #request-input {
+        height: 3;
+        border: round #58a6ff;
+        background: #11161d;
+        color: #e6edf3;
+        padding: 0 1;
     }
     #status-bar {
         height: 1;
@@ -274,6 +330,7 @@ class FactoryTUI(App[None]):
         self.session_id = session_id
         self.refresh_seconds = refresh_seconds
         self.selected_agent = agent if agent in AGENT_BY_KEY else DEFAULT_AGENT
+        self.gate_frame = 0
         self.settings = resolve_settings(load_global(store.global_config_path()), project)
         self.sub_title = f"{project.slug}  ·  {session_id or 'última sesión'}"
 
@@ -290,9 +347,18 @@ class FactoryTUI(App[None]):
             yield Static("…", id=f"status-{key}", classes="module-status")
             with VerticalScroll(classes="module-body-scroll", can_focus=False):
                 yield Static("Cargando…", id=f"body-{key}", classes="module-body")
-            if key == "entrada":
+
+    def gatekeeper_block(self) -> ComposeResult:
+        with ModulePanel("entrada", id="module-entrada", classes="module gatekeeper"):
+            yield Static("THE GATEKEEPER", id="title-entrada", classes="module-title")
+            yield Static("…", id="status-entrada", classes="module-status")
+            with Container(id="gate-top"):
+                yield Static(GATE_FRAMES[0], id="gate-ascii")
+            with Container(id="gate-bottom"):
+                yield Static("", id="gate-model")
+                yield Static("REQUEST", classes="gate-request-label")
                 yield Input(
-                    placeholder="Nuevo request… Enter para crear sesión",
+                    placeholder="Escribe el request y pulsa Enter…",
                     id="request-input",
                 )
 
@@ -304,7 +370,10 @@ class FactoryTUI(App[None]):
                 yield Static("Cargando Brain…", id="brain-body")
         with Horizontal(id="flow"):
             for key, title in MAIN_MODULES:
-                yield from self.module_block(key, title)
+                if key == "entrada":
+                    yield from self.gatekeeper_block()
+                else:
+                    yield from self.module_block(key, title)
             with Vertical(id="reviewers"):
                 for key, title in REVIEWERS:
                     yield from self.module_block(key, title, extra_class="reviewer")
@@ -316,8 +385,10 @@ class FactoryTUI(App[None]):
     def on_mount(self) -> None:
         self.refresh_view()
         self._update_agent_bar()
+        self._update_gate_model()
         self.call_after_refresh(self._focus_panel, AGENT_BY_KEY[self.selected_agent].module)
         self.set_interval(self.refresh_seconds, self.refresh_view)
+        self.set_interval(0.45, self._animate_gate)
 
     def _panel(self, key: str) -> ModulePanel:
         container_id = "brain-panel" if key == "brain" else f"module-{key}"
@@ -365,6 +436,7 @@ class FactoryTUI(App[None]):
         self.selected_agent = key
         self._focus_panel(agent.module)
         self._update_agent_bar()
+        self._update_gate_model()
 
     def _update_agent_bar(self) -> None:
         agent = AGENT_BY_KEY[self.selected_agent]
@@ -409,6 +481,28 @@ class FactoryTUI(App[None]):
         except Exception as exc:
             self.notify(f"No se pudo crear la sesión: {exc}", severity="error", timeout=6)
 
+    def _update_gate_model(self) -> None:
+        try:
+            widget = self.query_one("#gate-model", Static)
+        except Exception:
+            return
+        agent = AGENT_BY_KEY[self.selected_agent]
+        text = Text()
+        text.append("● ", style="bold #3fb950")
+        text.append(
+            f"modelo conectado · {agent.model}",
+            style="bold #3fb950",
+        )
+        widget.update(text)
+
+    def _animate_gate(self) -> None:
+        self.gate_frame = (self.gate_frame + 1) % len(GATE_FRAMES)
+        try:
+            widget = self.query_one("#gate-ascii", Static)
+        except Exception:
+            return
+        widget.update(Text(GATE_FRAMES[self.gate_frame], justify="center"))
+
     def action_refresh(self) -> None:
         self.refresh_view()
 
@@ -428,7 +522,9 @@ class FactoryTUI(App[None]):
         self.query_one(f"#status-{module.key}", Static).update(
             Text(module.status.value.upper())
         )
-        self.query_one(f"#body-{module.key}", Static).update(Text(module.body))
+        bodies = self.query(f"#body-{module.key}")
+        if bodies:
+            bodies.first(Static).update(Text(module.body))
 
     def update_view(self, view: DashboardView) -> None:
         self.query_one("#brain-body", Static).update(Text(view.brain.body))
@@ -440,6 +536,7 @@ class FactoryTUI(App[None]):
             self._set_module(module)
         self.query_one("#status-bar", Static).update(Text(view.status_bar))
         self._update_agent_bar()
+        self._update_gate_model()
         self.sub_title = f"{view.project}  ·  {view.session_id or 'sin sesión'}"
 
     def refresh_view(self) -> None:

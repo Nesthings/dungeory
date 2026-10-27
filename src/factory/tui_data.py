@@ -218,7 +218,7 @@ def build_dashboard(
         modules = {
             key: ModuleView(key, title, Status.WAITING, "Sin sesión.")
             for key, title in (
-                ("entrada", "ENTRADA"),
+                ("entrada", "THE GATEKEEPER"),
                 ("spec", "SPEC WRITER"),
                 ("builder", "BUILDER"),
                 ("security", "SEGURIDAD"),
@@ -342,7 +342,7 @@ def build_dashboard(
 
     pending_body = "Pendiente para una fase posterior."
     modules = {
-        "entrada": ModuleView("entrada", "ENTRADA", entry_status, entry_body),
+        "entrada": ModuleView("entrada", "THE GATEKEEPER", entry_status, entry_body),
         "spec": ModuleView("spec", "SPEC WRITER", spec_status, spec_body),
         "builder": ModuleView(
             "builder",
