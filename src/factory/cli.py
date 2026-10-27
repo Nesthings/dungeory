@@ -21,6 +21,7 @@ from factory.errors import FactoryError, StoreError
 from factory.github import GhClient
 from factory.pipeline import Pipeline
 from factory.publish import Publisher
+from factory.review import PRSync, Reviewer
 from factory.runners.hermes import HermesRunner, load_provider_key
 from factory.schemas import Request
 from factory.state import SessionState, Stage
@@ -148,6 +149,32 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review(args: argparse.Namespace) -> int:
+    store = _store(args)
+    project, settings = _load_project(store, args.project)
+    state = _load_state(store, args)
+    reviewer = Reviewer(
+        store=store,
+        project=project,
+        settings=settings,
+        runner=_make_runner(store, state),
+        gh=_make_gh_client(project),
+    )
+    state = reviewer.review(state)
+    _print(state)
+    return 0
+
+
+def cmd_sync_pr(args: argparse.Namespace) -> int:
+    store = _store(args)
+    project, _settings = _load_project(store, args.project)
+    state = _load_state(store, args)
+    sync = PRSync(store=store, gh=_make_gh_client(project))
+    state = sync.sync(state)
+    _print(state)
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     store = _store(args)
     state = _load_state(store, args)
@@ -267,6 +294,22 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--project", required=True)
     publish.add_argument("--session", required=True)
     publish.set_defaults(func=cmd_publish)
+
+    review = subparsers.add_parser(
+        "review",
+        help="run the code reviewer and update the PR/verdict",
+    )
+    review.add_argument("--project", required=True)
+    review.add_argument("--session", required=True)
+    review.set_defaults(func=cmd_review)
+
+    sync_pr = subparsers.add_parser(
+        "sync-pr",
+        help="refresh PR state and mark the session done when merged",
+    )
+    sync_pr.add_argument("--project", required=True)
+    sync_pr.add_argument("--session", required=True)
+    sync_pr.set_defaults(func=cmd_sync_pr)
 
     status = subparsers.add_parser("status", help="show session state and recent events")
     status.add_argument("--project", required=True)

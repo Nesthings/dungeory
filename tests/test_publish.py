@@ -232,3 +232,23 @@ def test_pr_title_for_multiple_features() -> None:
         features.features[0].model_copy(update={"id": "F-002", "title": "Second"})
     )
     assert render_pr_title(features) == "[factory] F-001: Add subtract (+1)"
+
+
+def test_publish_after_approval_marks_pr_ready(
+    store: SessionStore,
+    sandbox_project: ProjectConfig,
+    remote_repo: Path,
+    tmp_path: Path,
+) -> None:
+    state = build_reviewing(store, sandbox_project, ScriptedRunner())
+    state.transition(Stage.APPROVED)
+    store.save_state(state)
+    fake_gh = make_fake_gh(tmp_path / "gh")
+    publisher = make_publisher(store, sandbox_project, fake_gh)
+    published = publisher.publish(state)
+    assert published.stage is Stage.PR_OPENED
+    assert published.pr_draft is False
+    log = Path(str(fake_gh) + ".log").read_text(encoding="utf-8")
+    assert "pr ready 7" in log
+    events = [event.type for event in store.read_events("sandbox", state.session_id)]
+    assert "pr.ready" in events

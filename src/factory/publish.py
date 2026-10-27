@@ -308,7 +308,14 @@ class Publisher:
         state.pr_number = pr.number
         state.pr_draft = pr.is_draft
         state.pr_head = new_head
+        state.pr_state = "OPEN"
         state.updated_at = datetime.now(UTC)
+        ready = False
+        if state.stage is Stage.APPROVED:
+            pr = self.gh.mark_ready(pr.number)
+            state.pr_draft = pr.is_draft
+            state.transition(Stage.PR_OPENED)
+            ready = True
         self.store.save_state(state)
         self.store.append_event(
             state.project,
@@ -322,4 +329,11 @@ class Publisher:
                 "iteration": state.iteration,
             },
         )
+        if ready:
+            self.store.append_event(
+                state.project,
+                state.session_id,
+                "pr.ready",
+                {"number": pr.number, "url": pr.url, "iteration": state.iteration},
+            )
         return state

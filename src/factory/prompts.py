@@ -100,3 +100,65 @@ Iteración: {iteration}.
 
 {_brain_block(brain)}
 """
+
+
+def reviewer_prompt(
+    *,
+    project: str,
+    iteration: int,
+    features: FeatureList,
+    specs: Mapping[str, str],
+    diff: str,
+    diff_stat: str,
+    changed_paths: list[str],
+    brain: BrainContext,
+) -> str:
+    feature_lines = "\n".join(
+        f"- {feature.id}: {feature.title}" for feature in features.features
+    )
+    spec_text = "\n\n".join(
+        f"### {feature.id}\n\n{specs.get(feature.id, '')}" for feature in features.features
+    )
+    paths = "\n".join(f"- {path}" for path in changed_paths)
+    return f"""Eres el revisor de código de la Software Factory para `{project}`.
+
+Revisa el diff contra las specs y el Brain. Busca bugs reales, regresiones, problemas de
+seguridad y desviaciones de las decisiones registradas. No propongas refactors cosméticos.
+Solo los hallazgos `high` o `critical` bloquean; los `low` y `medium` son informativos.
+
+Responde ÚNICAMENTE con un objeto JSON válido, sin markdown ni texto adicional:
+{{"role": "code", "verdict": "pass|fail", "findings": [{{"severity": "low|medium|high|critical",
+  "file": "ruta", "line": 1, "message": "explicación", "rule": "opcional"}}],
+  "summary": "resumen breve"}}
+
+Reglas:
+- `verdict` debe ser `fail` si y solo si incluyes al menos un hallazgo `high` o `critical`.
+- Cada hallazgo debe citar un archivo del diff; usa `line` cuando sea posible.
+- No inventes archivos ni requisitos. Si no hay problemas bloqueantes, responde `pass`.
+- No tienes herramientas; todo el contexto está en este prompt.
+- Iteración: {iteration}.
+
+## Features
+
+{feature_lines}
+
+## Specs
+
+{spec_text}
+
+## Archivos modificados
+
+{paths or '(sin archivos)'}
+
+## Diff stat
+
+{diff_stat or '(vacío)'}
+
+## Diff
+
+{diff}
+
+## Brain
+
+{_brain_block(brain)}
+"""

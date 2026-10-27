@@ -83,7 +83,7 @@ class WorktreeManager:
 
     def changed_paths(self, worktree: Path, base_branch: str) -> list[str]:
         committed = self._must("diff", "--name-only", f"{base_branch}...HEAD", cwd=worktree)
-        working = self._must("diff", "--name-only", base_branch, cwd=worktree)
+        working = self._must("diff", "--name-only", "HEAD", cwd=worktree)
         untracked = self._must("ls-files", "--others", "--exclude-standard", cwd=worktree)
         paths = {line for line in committed.splitlines() if line}
         paths.update(line for line in working.splitlines() if line)
@@ -96,3 +96,21 @@ class WorktreeManager:
 
     def head(self, worktree: Path) -> str:
         return self._must("rev-parse", "HEAD", cwd=worktree)
+
+    def resolve_base(self, base_branch: str) -> str:
+        remote = f"origin/{base_branch}"
+        if self._git("rev-parse", "--verify", f"{remote}^{{commit}}").returncode == 0:
+            return remote
+        return base_branch
+
+    def diff(self, worktree: Path, base_ref: str) -> str:
+        committed = self._git("diff", "--no-color", f"{base_ref}...HEAD", cwd=worktree)
+        working = self._git("diff", "--no-color", "HEAD", cwd=worktree)
+        parts = [part.strip() for part in (committed.stdout, working.stdout) if part.strip()]
+        return "\n".join(parts)
+
+    def diff_stat(self, worktree: Path, base_ref: str) -> str:
+        committed = self._git("diff", "--stat", f"{base_ref}...HEAD", cwd=worktree)
+        working = self._git("diff", "--stat", "HEAD", cwd=worktree)
+        parts = [part.strip() for part in (committed.stdout, working.stdout) if part.strip()]
+        return "\n".join(parts)

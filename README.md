@@ -4,15 +4,16 @@ Orquestador de una Software Factory con agentes Hermes. El estado vive fuera del
 en `~/.factory` (o `FACTORY_HOME`), y cada sesión es una máquina de estados con un log de
 eventos auditable.
 
-Estado actual: **M0, M1, M2 y M3 completos**. El pipeline escribe specs, construye en un
-worktree, ejecuta CI, rehace rebase y abre un PR draft. Faltan revisor y Telegram.
+Estado actual: **M0, M1, M2, M3 y M4 completos**. El pipeline escribe specs, construye en un
+worktree, ejecuta CI, rehace rebase, abre un PR, lo revisa con un LLM, aplica el gate humano
+y lo marca listo. Falta Telegram y el endurecimiento final.
 
 ## Requisitos
 
 - Python 3.12+
 - Hermes instalado y autenticado contra `opencode-go`
 - `OPENCODE_GO_API_KEY` en el entorno o en `~/.hermes/.env`
-- `gh` autenticado para la fase de PR (M3)
+- `gh` autenticado para PR, revisión y merge
 - Un bot de Telegram propio antes de M5
 
 ## Instalación
@@ -48,6 +49,9 @@ factoryctl run --project demo --session <id>
 # 3) Rebase, CI final, push y PR draft
 factoryctl publish --project demo --session <id>
 
+# 4) Revisor de código + Approver + PR listo
+factoryctl review --project demo --session <id>
+
 # inspeccionar
 factoryctl status --project demo --session <id>
 factoryctl logs --project demo --session <id>
@@ -55,10 +59,15 @@ factoryctl list --project demo
 
 # reanudar una sesión bloqueada o interrumpida
 factoryctl resume --project demo --session <id> --stage building --reason "..."
+
+# tras mergear el PR en GitHub, cerrar la sesión
+factoryctl sync-pr --project demo --session <id>
 ```
 
-El flujo de M3 termina en `reviewing` con un PR **draft** abierto. El revisor LLM (M4)
-revisará el PR y, si pasa, el gate humano lo marcará listo o lo mergeará.
+El flujo de M4 termina en `pr_opened`: el revisor LLM aprobó, el PR quedó listo y el gate
+humano es el merge en GitHub. `sync-pr` detecta el merge y pasa la sesión a `done`. Si el
+revisor encuentra un hallazgo `high` o `critical`, vuelve a `reworking` y el loop tiene un
+tope de iteraciones.
 
 Los requests que no vienen de la CLI se crean como `blocked_human` hasta que un humano
 los revisa. `factoryctl resume --stage spec_drafted` es la aprobación explícita.
@@ -127,6 +136,31 @@ El proyecto piloto es [`Nesthings/factory-sandbox`](https://github.com/Nesthings
 
 PR de ejemplo: <https://github.com/Nesthings/factory-sandbox/pull/1>.
 
+## Pipeline M4
+
+- **Revisor de código**: perfil `sessions/<id>/hermes/reviewer`, `--toolsets none`, modelo
+  `glm-5.3` (distinto al Builder). Recibe diff, specs, Brain, stat y paths; no tiene acceso
+  al repo ni credenciales.
+- **Salida estructurada**: JSON validado con pydantic (`Review`). Un JSON inválido se
+  reintenta una vez; después la sesión pasa a `blocked_human`.
+- **Approver determinista**: `Verdict.from_reviews`; solo `high`/`critical` bloquean. Un
+  `fail` exige al menos un hallazgo bloqueante.
+- **Loop**: si falla y quedan iteraciones, vuelve a `reworking`; el Builder y la CI corren
+  de nuevo y `publish` actualiza el PR. Al llegar al tope, `blocked_human`.
+- **Gate humano**: por defecto `approval = "pr"`, así que todo PR requiere merge humano.
+  `gates/human.py` implementa además la política `direct` por allowlist, dependencias y
+  tamaño de diff; el auto-merge queda fuera de M4.
+- **Comentario en el PR**: el veredicto y los hallazgos se publican como comentario.
+- **PR listo**: si el revisor aprueba, `gh pr ready` saca el PR de draft y la sesión pasa
+  a `pr_opened`.
+- **Cierre**: `factoryctl sync-pr` consulta el estado; mergeado -> `done`, cerrado sin
+  merge -> `blocked_human`.
+
+Artefactos por iteración: `reviews/code-<iteracion>.json`, `.raw.txt`, `.md` y
+`verdicts/<iteracion>.json`.
+
+PR de ejemplo ya revisado y listo: <https://github.com/Nesthings/factory-sandbox/pull/1>.
+
 ## Desarrollo
 
 ```bash
@@ -144,6 +178,5 @@ El CI de GitHub Actions corre los tres comandos.
 
 ## Roadmap
 
-1. **M4** — Revisor de código, Approver, gate humano y PR listo/merge.
-2. **M5** — Telegram, topics, botones y transcripción de audios.
-3. **M6** — Endurecimiento, runbook, ADRs y limpieza de perfiles/worktrees.
+1. **M5** — Telegram, topics, botones y transcripción de audios.
+2. **M6** — Endurecimiento, runbook, ADRs y limpieza de perfiles/worktrees.

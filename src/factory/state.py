@@ -68,7 +68,7 @@ TRANSITIONS: dict[Stage, frozenset[Stage]] = {
     Stage.REVIEWING: frozenset({Stage.APPROVED, Stage.REWORKING, *FAILURE_STAGES}),
     Stage.REWORKING: frozenset({Stage.BUILDING, *FAILURE_STAGES}),
     Stage.APPROVED: frozenset({Stage.PR_OPENED, *FAILURE_STAGES}),
-    Stage.PR_OPENED: frozenset({Stage.DONE, Stage.FAILED}),
+    Stage.PR_OPENED: frozenset({Stage.DONE, Stage.FAILED, Stage.BLOCKED_HUMAN}),
     Stage.DONE: frozenset(),
     Stage.BLOCKED_HUMAN: frozenset(RESUME_TARGETS),
     Stage.FAILED: frozenset(RESUME_TARGETS),
@@ -96,6 +96,9 @@ class SessionState(BaseModel):
     pr_number: int | None = None
     pr_draft: bool = False
     pr_head: str | None = None
+    pr_state: str | None = None
+    review_verdict: Literal["pass", "fail"] | None = None
+    human_required: bool | None = None
     schema_version: Literal[1] = 1
 
     @classmethod

@@ -26,6 +26,31 @@ class PRInfo:
         )
 
 
+@dataclass(frozen=True)
+class PRStatus:
+    number: int
+    url: str
+    state: str
+    is_draft: bool
+
+    @property
+    def merged(self) -> bool:
+        return self.state.upper() == "MERGED"
+
+    @property
+    def closed(self) -> bool:
+        return self.state.upper() == "CLOSED"
+
+    @classmethod
+    def from_payload(cls, payload: dict[str, Any]) -> PRStatus:
+        return cls(
+            number=int(payload["number"]),
+            url=str(payload["url"]),
+            state=str(payload["state"]),
+            is_draft=bool(payload.get("isDraft", False)),
+        )
+
+
 class GhClient:
     def __init__(
         self,
@@ -154,3 +179,16 @@ class GhClient:
     def mark_ready(self, number: int) -> PRInfo:
         self._run(["pr", "ready", str(number)])
         return self.view(number)
+
+    def status(self, number: int) -> PRStatus:
+        output = self._run(
+            ["pr", "view", str(number), "--json", "number,url,state,isDraft"]
+        )
+        try:
+            payload = json.loads(output)
+        except json.JSONDecodeError as exc:
+            raise FactoryError(f"gh pr view returned invalid JSON: {exc}") from exc
+        return PRStatus.from_payload(payload)
+
+    def comment(self, number: int, body_file: Path) -> None:
+        self._run(["pr", "comment", str(number), "--body-file", str(body_file)])

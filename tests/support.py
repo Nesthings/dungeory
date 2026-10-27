@@ -141,15 +141,20 @@ case "$1 $2" in
     printf '%s\\n' 'https://github.com/acme/demo/pull/7'
     ;;
   "pr view")
-    if [ -f "$0.ready" ]; then
-      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","isDraft":false}'
+    if [ -f "$0.merged" ]; then
+      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","state":"MERGED","isDraft":false}'
+    elif [ -f "$0.closed" ]; then
+      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","state":"CLOSED","isDraft":false}'
+    elif [ -f "$0.ready" ]; then
+      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","state":"OPEN","isDraft":false}'
     else
-      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","isDraft":true}'
+      printf '%s\\n' '{"number":7,"url":"https://github.com/acme/demo/pull/7","state":"OPEN","isDraft":true}'
     fi
     ;;
   "pr edit") exit 0 ;;
   "pr ready") touch "$0.ready"; exit 0 ;;
-  "api --method") printf '%s\n' '{}' ;;
+  "pr comment") exit 0 ;;
+  "api --method") printf '%s\\n' '{}' ;;
   *) printf '%s\\n' 'unexpected args' >&2; exit 2 ;;
 esac
 """
@@ -161,3 +166,27 @@ def make_fake_gh(path: Path) -> Path:
     path.write_text(FAKE_GH, encoding="utf-8")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
+
+
+class ReviewRunner:
+    def __init__(self, responses: list[str], *, exit_code: int = 0) -> None:
+        self.responses = responses
+        self.exit_code = exit_code
+        self.calls: list[RunRequest] = []
+
+    def run(self, request: RunRequest) -> RunResult:
+        self.calls.append(request)
+        index = min(len(self.calls) - 1, len(self.responses) - 1)
+        text = self.responses[index] if self.responses else ""
+        return RunResult(
+            role=request.role,
+            exit_code=self.exit_code,
+            duration_s=0.01,
+            events=[
+                {
+                    "type": "result",
+                    "exit_code": self.exit_code,
+                    "text": text,
+                }
+            ],
+        )
