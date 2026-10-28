@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dungeory.brain import load_brain
-from dungeory.config import ProjectConfig, ResolvedSettings
+from dungeory.config import ProjectConfig, ResolvedSettings, RoleModel
 from dungeory.errors import DungeoryError
 from dungeory.fs import write_json
 from dungeory.gates.deterministic import CIResult, run_ci
@@ -47,12 +47,12 @@ class Pipeline:
             raise DungeoryError(f"session is {state.stage.value}; resume it first")
         raise DungeoryError(f"session is {state.stage.value}; nothing to run")
 
-    def _constraints(self) -> RunConstraints:
+    def _constraints(self, role: RoleModel) -> RunConstraints:
         limits = self.settings.limits
         return RunConstraints(
-            max_turns=limits.max_turns,
-            run_budget_s=limits.run_budget_s,
-            timeout_s=limits.run_timeout_s,
+            max_turns=role.max_turns or limits.max_turns,
+            run_budget_s=role.run_budget_s or limits.run_budget_s,
+            timeout_s=role.timeout_s or limits.run_timeout_s,
         )
 
     def _save_event(self, state: SessionState, event: str, data: dict[str, object]) -> None:
@@ -79,6 +79,9 @@ class Pipeline:
             {
                 "brain_commit": brain.commit,
                 "brain_files": list(brain.files),
+                "backend": spec_role.backend,
+                "context": spec_role.context,
+                "permissions": spec_role.permissions,
                 "provider": spec_role.provider,
                 "model": spec_role.model,
                 "fallbacks": [target.model_dump() for target in spec_role.fallbacks],
@@ -105,10 +108,11 @@ class Pipeline:
                     provider=spec_role.provider,
                     model=spec_role.model,
                     fallbacks=tuple(spec_role.fallbacks),
+                    permissions=tuple(spec_role.permissions),
                     toolsets="file",
                     prompt=prompt,
                     cwd=session_dir,
-                    constraints=self._constraints(),
+                    constraints=self._constraints(spec_role),
                 )
             )
             if result.exit_code != 0:
@@ -226,6 +230,9 @@ class Pipeline:
                 {
                     "branch": branch,
                     "iteration": state.iteration,
+                    "backend": builder_role.backend,
+                    "context": builder_role.context,
+                    "permissions": builder_role.permissions,
                     "provider": builder_role.provider,
                     "model": builder_role.model,
                     "fallbacks": [target.model_dump() for target in builder_role.fallbacks],
@@ -246,10 +253,11 @@ class Pipeline:
                     provider=builder_role.provider,
                     model=builder_role.model,
                     fallbacks=tuple(builder_role.fallbacks),
+                    permissions=tuple(builder_role.permissions),
                     toolsets="file,terminal",
                     prompt=prompt,
                     cwd=worktree.path,
-                    constraints=self._constraints(),
+                    constraints=self._constraints(builder_role),
                 )
             )
             if result.exit_code != 0:
@@ -288,6 +296,7 @@ class Pipeline:
                     "duration_s": result.duration_s,
                     "provider": result.provider,
                     "model": result.model,
+                    "backend": result.backend,
                     "attempts": result.attempts,
                     "iteration": state.iteration,
                 },

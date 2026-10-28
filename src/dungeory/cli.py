@@ -31,6 +31,8 @@ from dungeory.publish import Publisher
 from dungeory.review import PRSync, Reviewer
 from dungeory.runners.base import RunConstraints, RunRequest
 from dungeory.runners.hermes import HermesRunner
+from dungeory.runners.opencode import OpenCodeRunner
+from dungeory.runners.router import RunnerRouter
 from dungeory.schemas import Request
 from dungeory.state import SessionState, Stage
 from dungeory.store import SessionStore
@@ -113,12 +115,24 @@ def cmd_new(args: argparse.Namespace) -> int:
 def _make_runner(
     store: SessionStore,
     state: SessionState,
-) -> HermesRunner:
+    settings: ResolvedSettings,
+) -> RunnerRouter:
     session_dir = store.session_dir(state.project, state.session_id)
-    return HermesRunner(
+    hermes = HermesRunner(
         profile_root=session_dir / "hermes",
         dungeory_home=store.home,
         transcript_root=session_dir / "transcripts",
+    )
+    opencode = OpenCodeRunner(
+        config_root=store.project_dir(state.project) / "opencode" / "config",
+        data_root=session_dir / "opencode" / "data",
+        state_root=session_dir / "opencode" / "state",
+        roles=settings.roles,
+        transcript_root=session_dir / "transcripts",
+    )
+    return RunnerRouter(
+        backends={"hermes": hermes, "opencode": opencode},
+        roles=settings.roles,
     )
 
 
@@ -126,7 +140,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     store = _store(args)
     project, settings = _load_project(store, args.project)
     state = _load_state(store, args)
-    runner = _make_runner(store, state)
+    runner = _make_runner(store, state, settings)
     pipeline = Pipeline(
         store=store,
         project=project,
@@ -180,7 +194,7 @@ def cmd_review(args: argparse.Namespace) -> int:
         store=store,
         project=project,
         settings=settings,
-        runner=_make_runner(store, state),
+        runner=_make_runner(store, state, settings),
         gh=_make_gh_client(project),
     )
     state = reviewer.review(state)
@@ -220,6 +234,9 @@ def cmd_providers_list(args: argparse.Namespace) -> int:
         rows.append(
             {
                 "role": name,
+                "backend": role.backend,
+                "context": role.context,
+                "permissions": role.permissions,
                 "provider": role.provider,
                 "model": role.model,
                 "fallbacks": [

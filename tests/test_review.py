@@ -302,7 +302,7 @@ def test_cli_review(
     state = build_reviewing(store, sandbox_project, ScriptedRunner())
     fake_gh = make_fake_gh(tmp_path / "gh")
     runner = ReviewRunner([PASS])
-    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state: runner)
+    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state, settings: runner)
     monkeypatch.setattr(
         "dungeory.cli._make_gh_client",
         lambda project: GhClient(gh_bin=str(fake_gh), repo="acme/demo", cwd=project.repo),

@@ -73,6 +73,7 @@ def test_spec_writer_records_brain_and_artifacts(
     assert "spec.started" in events
     assert "spec.drafted" in events
     assert runner.calls[0].toolsets == "file"
+    assert runner.calls[0].permissions == ("read", "glob", "grep", "edit")
 
 
 def test_spec_writer_retries_after_invalid_artifacts(
@@ -136,6 +137,13 @@ def test_build_passes_ci_and_commits(
     state = make_pipeline(store, sandbox_project, runner).run(state)
     assert state.stage is Stage.REVIEWING
     assert state.branch == f"dungeory/{state.session_id}"
+    assert runner.calls[1].permissions == (
+        "read",
+        "edit",
+        "bash",
+        "glob",
+        "grep",
+    )
     session_dir = store.session_dir("sandbox", state.session_id)
     worktree = session_dir / "worktree"
     assert worktree.is_dir()

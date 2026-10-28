@@ -25,6 +25,7 @@ class RunRequest:
     constraints: RunConstraints
     provider: str = "opencode-go"
     fallbacks: tuple[ModelTarget, ...] = ()
+    permissions: tuple[str, ...] = ()
 
 
 class AgentRunner(Protocol):

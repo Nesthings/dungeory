@@ -86,13 +86,17 @@ class AgentOption:
     role: str
     provider: str
     model: str
+    backend: str
     connected: bool
     implemented: bool
 
     @property
     def display(self) -> str:
         suffix = "" if self.implemented else "  · pendiente"
-        return f"{self.label}  ·  {self.provider}/{self.model}{suffix}"
+        return (
+            f"{self.label}  ·  {self.backend}  ·  "
+            f"{self.provider}/{self.model}{suffix}"
+        )
 
 
 AGENT_MODULES = (
@@ -391,6 +395,7 @@ class DungeoryTUI(App[None]):
                     role=role,
                     provider=role_model.provider,
                     model=role_model.model,
+                    backend=role_model.backend,
                     connected=provider_connected(role_model.provider, self.store.home),
                     implemented=implemented,
                 )
@@ -605,13 +610,15 @@ class DungeoryTUI(App[None]):
         if agent.connected:
             text.append("● ", style="bold #3fb950")
             text.append(
-                f"{agent.label} conectado  ·  {agent.provider}/{agent.model}",
+                f"{agent.label} conectado  ·  {agent.backend}  ·  "
+                f"{agent.provider}/{agent.model}",
                 style="bold #3fb950",
             )
         else:
             text.append("○ ", style="bold #d29922")
             text.append(
-                f"{agent.label} sin conexión  ·  {agent.provider}/{agent.model}",
+                f"{agent.label} sin conexión  ·  {agent.backend}  ·  "
+                f"{agent.provider}/{agent.model}",
                 style="bold #d29922",
             )
         if not agent.implemented:
@@ -665,7 +672,8 @@ class DungeoryTUI(App[None]):
         if agent.connected:
             text.append("● ", style="bold #3fb950")
             text.append(
-                f"modelo conectado · {agent.provider}/{agent.model}",
+                f"modelo conectado · {agent.backend} · "
+                f"{agent.provider}/{agent.model}",
                 style="bold #3fb950",
             )
         else:
@@ -673,7 +681,8 @@ class DungeoryTUI(App[None]):
             names = env_names_for(agent.provider)
             hint = names[0] if names else "credencial"
             text.append(
-                f"modelo sin conexión · {agent.provider}/{agent.model}  (falta {hint})",
+                f"modelo sin conexión · {agent.backend} · "
+                f"{agent.provider}/{agent.model}  (falta {hint})",
                 style="bold #d29922",
             )
         widget.update(text)

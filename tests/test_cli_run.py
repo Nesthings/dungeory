@@ -23,7 +23,7 @@ def test_cli_run_spec_and_build(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     runner = ScriptedRunner()
-    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state: runner)
+    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state, settings: runner)
     state = store.create_session(
         sandbox_project,
         Request(text="Agrega subtract y sus tests."),
@@ -74,7 +74,7 @@ def test_cli_run_returns_error_when_ci_fails(
         return 0
 
     runner = ScriptedRunner(builder=builder)
-    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state: runner)
+    monkeypatch.setattr("dungeory.cli._make_runner", lambda store, state, settings: runner)
     state = store.create_session(
         sandbox_project,
         Request(text="Agrega subtract."),

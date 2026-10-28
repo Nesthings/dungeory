@@ -25,6 +25,15 @@ def test_missing_global_uses_defaults(tmp_path: Path) -> None:
     config = load_global(tmp_path / "missing.toml")
     assert config.roles.builder.provider == "opencode-go"
     assert config.roles.builder.model == "deepseek-v4-pro"
+    assert config.roles.builder.backend == "hermes"
+    assert config.roles.builder.permissions == [
+        "read",
+        "edit",
+        "bash",
+        "glob",
+        "grep",
+    ]
+    assert config.roles.gatekeeper.permissions == []
     assert config.roles.for_role("spec-writer").model == "kimi-k3.1-pro"
     assert config.roles.for_role("unknown").model == "deepseek-v4.1-flash"
     assert config.limits.max_iterations == 3
@@ -57,6 +66,10 @@ def test_project_roundtrip_and_overrides(tmp_path: Path) -> None:
                         model="anthropic/claude-sonnet-4.6",
                     )
                 ],
+                backend="opencode",
+                context="role-session",
+                permissions=["read", "edit", "bash"],
+                max_turns=12,
             )
         ),
     )
@@ -70,6 +83,10 @@ def test_project_roundtrip_and_overrides(tmp_path: Path) -> None:
     assert resolved.limits.max_iterations == 2
     assert resolved.roles.builder.provider == "anthropic"
     assert resolved.roles.builder.model == "claude-sonnet-4.6"
+    assert resolved.roles.builder.backend == "opencode"
+    assert resolved.roles.builder.context == "role-session"
+    assert resolved.roles.builder.permissions == ["read", "edit", "bash"]
+    assert resolved.roles.builder.max_turns == 12
     assert resolved.roles.builder.fallbacks[0].provider == "openrouter"
     assert resolved.roles.spec_writer.model == "kimi-k3.1-pro"
 
@@ -98,6 +115,22 @@ def test_project_role_override_keeps_global_provider(tmp_path: Path) -> None:
     resolved = resolve_settings(GlobalConfig(), loaded)
     assert resolved.roles.builder.provider == "opencode-go"
     assert resolved.roles.builder.model == "custom-model"
+
+
+def test_global_role_inherits_default_permissions(tmp_path: Path) -> None:
+    path = tmp_path / "global.toml"
+    path.write_text(
+        '[roles.builder]\nprovider = "opencode-go"\nmodel = "custom"\n',
+        encoding="utf-8",
+    )
+    config = load_global(path)
+    assert config.roles.builder.permissions == [
+        "read",
+        "edit",
+        "bash",
+        "glob",
+        "grep",
+    ]
 
 
 def test_legacy_models_are_migrated(tmp_path: Path) -> None:

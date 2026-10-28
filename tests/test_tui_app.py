@@ -42,7 +42,7 @@ def test_tui_renders_all_modules(
             assert str(app.query_one("#title-entrada").render()) == "THE GATEKEEPER"
             assert app.query_one("#gate-top")
             assert app.query_one("#gate-bottom")
-            assert "modelo conectado · opencode-go/glm-5.3" in str(
+            assert "hermes · opencode-go/glm-5.3" in str(
                 app.query_one("#gate-model").render()
             )
             assert app.selected_agent == "code"
@@ -68,7 +68,7 @@ def test_tui_focus_agents_and_picker(
             assert app.current_module == "builder"
             assert getattr(app.focused, "module_key", None) == "builder"
             assert "Builder conectado" in str(app.query_one("#agent-bar").render())
-            assert "modelo conectado · opencode-go/deepseek-v4-pro" in str(
+            assert "hermes · opencode-go/deepseek-v4-pro" in str(
                 app.query_one("#gate-model").render()
             )
 
@@ -93,7 +93,7 @@ def test_tui_focus_agents_and_picker(
             assert app.project.roles.builder.model == "deepseek-v4.1-flash"
             assert store.load_project("sandbox").roles.builder.model == "deepseek-v4.1-flash"
             assert "Builder conectado" in str(app.query_one("#agent-bar").render())
-            assert "opencode-go/deepseek-v4.1-flash" in str(
+            assert "hermes · opencode-go/deepseek-v4.1-flash" in str(
                 app.query_one("#gate-model").render()
             )
 

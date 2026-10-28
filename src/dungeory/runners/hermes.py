@@ -43,7 +43,7 @@ ROLE_SOUL = {
         "You are DUNGEORY UI reviewer. Review rendered screenshots for blocking "
         "visual and accessibility problems."
     ),
-    "reviewer": (
+    "code": (
         "You are DUNGEORY code reviewer. Read the provided diff and spec, report only "
         "blocking findings, and return the requested JSON. You have no tools."
     ),
@@ -269,6 +269,12 @@ class HermesRunner:
             last_target = target
             if exit_code == 0:
                 break
+        result_event = extract_result(last_events)
+        text = (
+            str(result_event.get("text", ""))
+            if result_event is not None
+            else None
+        )
         return RunResult(
             role=request.role,
             exit_code=last_exit,
@@ -276,7 +282,9 @@ class HermesRunner:
             events=last_events,
             stderr=last_stderr[-8000:],
             artifacts=[],
+            text=text,
             provider=last_target.provider,
             model=last_target.model,
+            backend="hermes",
             attempts=attempts,
         )

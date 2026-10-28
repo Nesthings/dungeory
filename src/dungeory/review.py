@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from dungeory.brain import load_brain
-from dungeory.config import ProjectConfig, ResolvedSettings
+from dungeory.config import ProjectConfig, ResolvedSettings, RoleModel
 from dungeory.errors import DungeoryError
 from dungeory.fs import write_atomic, write_json
 from dungeory.gates.human import HumanGate, assess_human_gate
@@ -21,6 +21,8 @@ REVIEW_ATTEMPTS = 2
 
 
 def result_text(result: RunResult) -> str:
+    if result.text:
+        return result.text
     for event in reversed(result.events):
         if event.get("type") == "result" and isinstance(event.get("text"), str):
             return str(event["text"])
@@ -81,7 +83,7 @@ def comment_markdown(
         )
         or "- Sin hallazgos."
     )
-    return f"""## Dungeory review — iteración {iteration}
+    return f"""## DUNGEORY review — iteración {iteration}
 
 - Veredicto: **{review.verdict}**
 - Modelo: `{provider}/{model}`
@@ -115,12 +117,12 @@ class Reviewer:
         self.runner = runner
         self.gh = gh
 
-    def _constraints(self) -> RunConstraints:
+    def _constraints(self, role: RoleModel) -> RunConstraints:
         limits = self.settings.limits
         return RunConstraints(
-            max_turns=3,
-            run_budget_s=min(limits.run_budget_s, 300),
-            timeout_s=limits.run_timeout_s,
+            max_turns=role.max_turns or min(limits.max_turns, 3),
+            run_budget_s=role.run_budget_s or min(limits.run_budget_s, 300),
+            timeout_s=role.timeout_s or limits.run_timeout_s,
         )
 
     def _block(self, state: SessionState, reason: str, event: str) -> None:
@@ -192,14 +194,15 @@ class Reviewer:
                 )
             result = self.runner.run(
                 RunRequest(
-                    role="reviewer",
+                    role="code",
                     provider=review_role.provider,
                     model=review_role.model,
                     fallbacks=tuple(review_role.fallbacks),
+                    permissions=tuple(review_role.permissions),
                     toolsets="none",
                     prompt=attempt_prompt,
                     cwd=worktree,
-                    constraints=self._constraints(),
+                    constraints=self._constraints(review_role),
                 )
             )
             if result.exit_code != 0:
@@ -244,6 +247,9 @@ class Reviewer:
                     "lines": diff_line_count(diff),
                     "paths": changed_paths,
                 },
+                "backend": review_role.backend,
+                "context": review_role.context,
+                "permissions": review_role.permissions,
                 "provider": review_role.provider,
                 "model": model,
                 "fallbacks": [target.model_dump() for target in review_role.fallbacks],

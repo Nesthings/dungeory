@@ -15,6 +15,7 @@ aplica el gate humano y lo marca listo. Falta Telegram y el endurecimiento final
 - Las API keys de los proveedores que uses, en el entorno, `$DUNGEORY_HOME/.env` o
   `~/.hermes/.env`
 - `gh` autenticado para PR, revisión y merge
+- OpenCode 1.18+ y `opencode providers` configurado si usas `backend = "opencode"`
 - Un bot de Telegram propio antes de M5
 
 ## Instalación
@@ -110,47 +111,67 @@ también se serializa con `flock`, pensado para varios workers y para la TUI fut
 
 ## Proveedores por módulo
 
-Hermes sigue siendo la base: DUNGEORY no habla con los SDKs de cada proveedor, solo le
-pasa `--provider` y `--model` por rol. Cada rol puede usar un proveedor, un modelo y una
-cadena de fallbacks distintos.
+Hermes es el backend por defecto. DUNGEORY no habla con los SDKs de cada proveedor:
+delega en el backend del rol. Cada rol puede usar backend, proveedor, modelo, permisos y
+fallbacks distintos.
 
 ```toml
 [roles.gatekeeper]
+backend = "hermes"
 provider = "opencode-go"
 model = "deepseek-v4.1-flash"
+permissions = []
 
 [roles.spec_writer]
+backend = "hermes"
 provider = "anthropic"
 model = "claude-sonnet-4.6"
 fallbacks = [{ provider = "openrouter", model = "anthropic/claude-sonnet-4.6" }]
+permissions = ["read", "glob", "grep", "edit"]
 
 [roles.builder]
+backend = "hermes"
 provider = "openai"
 model = "gpt-5.4"
 fallbacks = [{ provider = "openrouter", model = "openai/gpt-5.4" }]
+permissions = ["read", "edit", "bash", "glob", "grep"]
 
 [roles.code]
-provider = "gemini"   # alias válido: "google"
-model = "gemini-3-pro"
+backend = "opencode"
+provider = "opencode-go"
+model = "glm-5.3"
+permissions = []
+context = "fresh"
 ```
 
 Roles disponibles: `gatekeeper`, `spec_writer`, `builder`, `security`, `ux`, `ui`,
-`code`, `approver` y `reviewer_secondary`. Los defaults actuales usan `opencode-go`.
-Si un proyecto no define `[roles.*]`, hereda la configuración global. Los proyectos con
-el antiguo `[models]` se migran automáticamente a `opencode-go`.
+`code`, `approver` y `reviewer_secondary`. Los defaults actuales usan `opencode-go` y
+backend `hermes`. Si un proyecto no define `[roles.*]`, hereda la configuración global.
+Los proyectos con el antiguo `[models]` se migran automáticamente.
 
-Las credenciales se buscan en este orden: entorno del proceso, `$DUNGEORY_HOME/.env` y
-`~/.hermes/.env`. El runner copia al perfil de la sesión solo las keys de los proveedores
-de la cadena, con permisos `0600`. Si el proveedor principal falla, se reintenta con el
-siguiente fallback y se guardan todos los intentos en `state`/`transcripts`.
+Backends:
+
+- `hermes`: usa `--provider`, `--model` y `--toolsets`; perfil por rol/sesión.
+- `opencode`: usa un agente OpenCode con los `permissions` del rol; el prompt entra por
+  stdin y las sesiones se aíslan con `XDG_DATA_HOME`/`XDG_STATE_HOME`.
+- `direct`: reservado; hoy no hay implementación.
+
+En el sandbox, el revisor de código ya usa `backend = "opencode"` con un agente sin tools.
+
+Las credenciales de Hermes se buscan en el entorno, `$DUNGEORY_HOME/.env` y
+`~/.hermes/.env`; el runner copia al perfil solo las keys necesarias, con permisos `0600`.
+OpenCode usa su `auth.json`, que el runner copia al data home aislado del rol/sesión con
+`0600`. Si el proveedor principal falla, se reintenta con el siguiente fallback y se
+guardan todos los intentos en `state`/`transcripts`.
 
 ```bash
 dungeory providers list --project sandbox
 dungeory providers check --project sandbox --role builder
 ```
 
-`list` muestra proveedor, modelo, fallbacks y si la key está presente. `check` lanza un
-one-shot mínimo de Hermes por target y reporta OK/error, latencia e intentos.
+`list` muestra backend, permisos, proveedor, modelo, fallbacks y si la key está presente.
+`check` lanza un one-shot mínimo de Hermes por target y reporta OK/error, latencia e
+intentos.
 
 Esta fase cubre API keys. Para proveedores OAuth (por ejemplo Nous o Claude Code) habrá
 que copiar/renovar el `auth.json` de Hermes en el perfil efímero o usar `hermes proxy`.
@@ -192,7 +213,7 @@ El proyecto piloto es [`Nesthings/dungeory-sandbox`](https://github.com/Nesthing
   con `gh api`; si no, se crea con `gh pr create --draft`.
 - **Cuerpo del PR**: sesión, rama, Brain, features, specs, resultado de CI y request.
 
-PR de ejemplo: <https://github.com/Nesthings/dungeory-sandbox/pull/2>.
+PR de ejemplo: <https://github.com/Nesthings/dungeory-sandbox/pull/3>.
 
 ## Pipeline M4
 
@@ -217,7 +238,7 @@ PR de ejemplo: <https://github.com/Nesthings/dungeory-sandbox/pull/2>.
 Artefactos por iteración: `reviews/code-<iteracion>.json`, `.raw.txt`, `.md` y
 `verdicts/<iteracion>.json`.
 
-PR de ejemplo ya revisado y listo: <https://github.com/Nesthings/dungeory-sandbox/pull/2>.
+PR de ejemplo ya revisado y listo: <https://github.com/Nesthings/dungeory-sandbox/pull/3>.
 
 ## TUI
 
@@ -266,6 +287,8 @@ El CI de GitHub Actions corre los tres comandos.
 
 - [`docs/spike.md`](docs/spike.md): resultados del spike de Hermes, contrato del runner,
   modelos verificados y decisiones de integración.
+- [`docs/opencode-spike.md`](docs/opencode-spike.md): validación de OpenCode como revisor
+  de código, permisos, stdin y comparación con Hermes.
 
 ## Roadmap
 

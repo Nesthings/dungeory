@@ -10,6 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from dungeory.errors import ConfigError
 
 DEFAULT_PROVIDER = "opencode-go"
+Backend = Literal["hermes", "opencode", "direct"]
+ContextMode = Literal["fresh", "role-session"]
+
+ROLE_DEFAULT_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    "spec_writer": ("read", "glob", "grep", "edit"),
+    "builder": ("read", "edit", "bash", "glob", "grep"),
+}
 
 
 def dungeory_home() -> Path:
@@ -73,6 +80,12 @@ class RoleModel(BaseModel):
     provider: str = DEFAULT_PROVIDER
     model: str
     fallbacks: list[ModelTarget] = Field(default_factory=list)
+    backend: Backend = "hermes"
+    context: ContextMode = "fresh"
+    permissions: list[str] = Field(default_factory=list)
+    max_turns: int | None = Field(default=None, ge=1)
+    run_budget_s: int | None = Field(default=None, ge=30)
+    timeout_s: int | None = Field(default=None, ge=30)
 
     @field_validator("provider", "model")
     @classmethod
@@ -81,12 +94,26 @@ class RoleModel(BaseModel):
             raise ValueError("provider and model cannot be empty")
         return value.strip()
 
+    @field_validator("permissions")
+    @classmethod
+    def _permissions(cls, values: list[str]) -> list[str]:
+        result: list[str] = []
+        for value in values:
+            cleaned = value.strip()
+            if cleaned and cleaned not in result:
+                result.append(cleaned)
+        return result
+
     def targets(self) -> list[ModelTarget]:
         return [ModelTarget(provider=self.provider, model=self.model), *self.fallbacks]
 
 
-def _role(provider: str, model: str) -> RoleModel:
-    return RoleModel(provider=provider, model=model)
+def _role(
+    provider: str,
+    model: str,
+    permissions: tuple[str, ...] = (),
+) -> RoleModel:
+    return RoleModel(provider=provider, model=model, permissions=list(permissions))
 
 
 class RolesConfig(BaseModel):
@@ -96,9 +123,19 @@ class RolesConfig(BaseModel):
         default_factory=lambda: _role(DEFAULT_PROVIDER, "deepseek-v4.1-flash")
     )
     spec_writer: RoleModel = Field(
-        default_factory=lambda: _role(DEFAULT_PROVIDER, "kimi-k3.1-pro")
+        default_factory=lambda: _role(
+            DEFAULT_PROVIDER,
+            "kimi-k3.1-pro",
+            ROLE_DEFAULT_PERMISSIONS["spec_writer"],
+        )
     )
-    builder: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "deepseek-v4-pro"))
+    builder: RoleModel = Field(
+        default_factory=lambda: _role(
+            DEFAULT_PROVIDER,
+            "deepseek-v4-pro",
+            ROLE_DEFAULT_PERMISSIONS["builder"],
+        )
+    )
     security: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
     ux: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
     ui: RoleModel = Field(default_factory=lambda: _role(DEFAULT_PROVIDER, "glm-5.3"))
@@ -192,6 +229,19 @@ def _read_toml(path: Path) -> dict[str, Any]:
     return payload
 
 
+def _fill_global_role_permissions(payload: dict[str, Any]) -> dict[str, Any]:
+    roles = payload.get("roles")
+    if not isinstance(roles, dict):
+        return payload
+    for name, role in roles.items():
+        if not isinstance(role, dict) or "permissions" in role:
+            continue
+        defaults = ROLE_DEFAULT_PERMISSIONS.get(name)
+        if defaults is not None:
+            role["permissions"] = list(defaults)
+    return payload
+
+
 def _migrate_legacy_models(payload: dict[str, Any]) -> dict[str, Any]:
     if "roles" in payload:
         return payload
@@ -225,7 +275,9 @@ def load_global(path: Path | None = None) -> GlobalConfig:
     if not config_path.is_file():
         return GlobalConfig()
     try:
-        payload = _migrate_legacy_models(_read_toml(config_path))
+        payload = _fill_global_role_permissions(
+            _migrate_legacy_models(_read_toml(config_path))
+        )
         return GlobalConfig.model_validate(payload)
     except ValueError as exc:
         raise ConfigError(f"invalid global configuration: {exc}") from exc
@@ -289,8 +341,17 @@ def _dump_roles(roles: RolesConfig) -> list[str]:
                 f"[roles.{name}]",
                 f"provider = {_toml_value(role.provider)}",
                 f"model = {_toml_value(role.model)}",
+                f"backend = {_toml_value(role.backend)}",
+                f"context = {_toml_value(role.context)}",
+                f"permissions = {_toml_value(role.permissions)}",
             ]
         )
+        if role.max_turns is not None:
+            lines.append(f"max_turns = {_toml_value(role.max_turns)}")
+        if role.run_budget_s is not None:
+            lines.append(f"run_budget_s = {_toml_value(role.run_budget_s)}")
+        if role.timeout_s is not None:
+            lines.append(f"timeout_s = {_toml_value(role.timeout_s)}")
         if role.fallbacks:
             lines.append(
                 "fallbacks = ["
