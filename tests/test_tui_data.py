@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dungeory.cast import CAST
 from dungeory.config import GlobalConfig, ProjectConfig, resolve_settings
 from dungeory.review import Reviewer
 from dungeory.state import Stage
@@ -10,6 +11,20 @@ from tests.support import ReviewRunner, ScriptedRunner, build_reviewing
 PASS = (
     '{"role":"code","verdict":"pass","findings":[],"summary":"ok"}'
 )
+
+
+def test_cast_has_all_modules() -> None:
+    assert {item.title for item in CAST.values()} == {
+        "THE ARCHITECT",
+        "THE GATEKEEPER",
+        "THE SCRIBE",
+        "THE FORGEKEEPER",
+        "THE INQUISITOR",
+        "THE ORACLE",
+        "THE ARTIFICER",
+        "THE EXAMINER",
+        "THE ARBITER",
+    }
 
 
 def test_dashboard_without_sessions(
