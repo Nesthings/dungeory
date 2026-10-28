@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import importlib
+import re
+
+import pytest
+from rich.text import Text
+
+CHARACTERS = (
+    "architect",
+    "gatekeeper",
+    "scribe",
+    "forgekeeper",
+    "inquisitor",
+    "oracle",
+    "artificer",
+    "examiner",
+    "arbiter",
+)
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+@pytest.mark.parametrize("name", CHARACTERS)
+def test_character_contract(name: str) -> None:
+    module = importlib.import_module(f"dungeory.characters.{name}")
+    for attribute in ("COLS", "ROWS", "FPS", "PERIOD", "frame"):
+        assert hasattr(module, attribute)
+    lines = module.frame(1.234, cols=28, rows=9)
+    assert len(lines) == 9
+    assert lines == module.frame(1.234, cols=28, rows=9)
+    assert any("\x1b[" in line for line in lines)
+    for line in lines:
+        assert len(ANSI.sub("", line)) == 28
+        Text.from_ansi(line)
+
+
+@pytest.mark.parametrize("name", CHARACTERS)
+def test_character_tiny_size(name: str) -> None:
+    module = importlib.import_module(f"dungeory.characters.{name}")
+    lines = module.frame(0.0, cols=1, rows=1)
+    assert len(lines) == 1
+    assert len(ANSI.sub("", lines[0])) == 1
