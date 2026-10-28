@@ -317,7 +317,7 @@ class DungeoryTUI(App[None]):
     #reviewers .module {
         width: 100%;
         height: 1fr;
-        margin: 0 0 1 0;
+        margin: 0;
     }
     #reviewers .module-content {
         margin: 1 1;
@@ -343,7 +343,7 @@ class DungeoryTUI(App[None]):
         content-align: center middle;
     }
     #reviewers .character {
-        height: 1;
+        height: 1fr;
     }
     #brain-panel .character {
         height: 4;
@@ -481,12 +481,17 @@ class DungeoryTUI(App[None]):
                 yield Static(
                     cast(key).title, id=f"title-{key}", classes="module-title"
                 )
-                yield Static("…", id=f"status-{key}", classes="module-status")
-                with VerticalScroll(classes="module-body-scroll", can_focus=False):
-                    yield Static(
-                        "Cargando…", id=f"body-{key}", classes="module-body"
-                    )
-                yield CharacterView(key, classes="character")
+                if extra_class == "reviewer":
+                    yield CharacterView(key, classes="character")
+                else:
+                    yield Static("…", id=f"status-{key}", classes="module-status")
+                    with VerticalScroll(
+                        classes="module-body-scroll", can_focus=False
+                    ):
+                        yield Static(
+                            "Cargando…", id=f"body-{key}", classes="module-body"
+                        )
+                    yield CharacterView(key, classes="character")
 
     def gatekeeper_block(self) -> ComposeResult:
         with ModulePanel("entrada", id="module-entrada", classes="module gatekeeper"):
@@ -797,9 +802,9 @@ class DungeoryTUI(App[None]):
 
     def _set_module(self, module: ModuleView) -> None:
         self.query_one(f"#title-{module.key}", Static).update(Text(module.title))
-        self.query_one(f"#status-{module.key}", Static).update(
-            self._status_line(module)
-        )
+        statuses = self.query(f"#status-{module.key}")
+        if statuses:
+            statuses.first(Static).update(self._status_line(module))
         bodies = self.query(f"#body-{module.key}")
         if bodies:
             bodies.first(Static).update(Text(module.body))

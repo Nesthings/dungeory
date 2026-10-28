@@ -48,7 +48,10 @@ def test_tui_renders_all_modules(
             assert str(app.query_one("#brain-title").render()) == "THE ARCHITECT"
             assert "OK" in str(app.query_one("#status-builder").render())
             assert "CONSTRUCCIÓN" in str(app.query_one("#status-builder").render())
-            assert "PENDING" in str(app.query_one("#status-security").render())
+            assert app.query_one("#module-security CharacterView")
+            assert app.query_one("#module-ux CharacterView")
+            assert app.query_one("#module-ui CharacterView")
+            assert app.query_one("#module-code CharacterView")
             assert app.query_one("#gate-top")
             assert app.query_one("#gate-bottom")
             assert app.query_one("#module-builder Bevel")

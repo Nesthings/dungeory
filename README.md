@@ -258,7 +258,9 @@ dungeory tui --project sandbox --session 20261027-180325-6731
   abajo el modelo conectado con punto verde más el cuadro de texto del request.
 - Los paneles usan el marco biselado de tres filetes del documento: filo exterior
   claro/oscuro, hueco casi negro, segundo filete invertido y esquinas macizas.
-- Los cuatro revisores van apilados en una columna, en el orden pedido.
+- Los cuatro revisores van apilados en una columna, en el orden pedido. Para
+  priorizar el personaje muestran solo el título y el dibujo; se omite el texto
+  verbose y la línea de estado.
 - Cada panel intenta mostrar su personaje animado. El personaje se ajusta a la caja
   mayor con la proporción natural de su módulo y se centra; nunca se estira.
 - Paneles con área de personaje menor de 9 filas muestran una versión compacta. Los
