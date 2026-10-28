@@ -1,49 +1,45 @@
+"""THE EXAMINER — CÓDIGO.
+
+Envoltorio del arte original: `sample(x, y, t)` devuelve el color de una muestra
+o `None` si la celda queda vacía, que es el contrato de `_base`.
+
+El dibujo **no** se reimplementa aquí: vive en `._art.examiner` y se usa tal cual.
+Si hay que cambiar el personaje, se cambia allí, no en este archivo.
+"""
 from __future__ import annotations
 
-import math
-
-from ._base import BONE, COLS, FPS, PERIOD, RGB, ROWS, STEEL, mix, shade
-from ._base import frame as _render_frame
+from ._base import PERIOD, RGB
+from ._art import examiner as _src
 
 NAME = "THE EXAMINER"
+PAPEL = "CÓDIGO"
 
-__all__ = ["COLS", "FPS", "PERIOD", "ROWS", "frame"]
+COLS = _src.COLS
+ROWS = _src.ROWS
+FPS = _src.FPS
+PERIOD = _src.PERIOD
+
+__all__ = ["COLS", "FPS", "PERIOD", "ROWS", "frame", "sample"]
+
+
+def _caja(valor, rampa):
+    """(valor, rampa) del arte -> RGB, o None si no hay nada que pintar."""
+    if valor is None:
+        return None
+    if isinstance(valor, tuple):
+        if len(valor) == 3:               # brain devuelve (v, naranja, rampa)
+            valor, _, rampa = valor
+        else:                             # el resto, (v, rampa)
+            valor, rampa = valor
+    if valor <= 0.01:
+        return None
+    return _src.ramp(rampa, valor)
 
 
 def sample(x: float, y: float, t: float) -> RGB | None:
-    skull = ((x) / 0.370) ** 2 + ((y + 0.30) / 0.375) ** 2 < 1
-    if skull:
-        machine = x > 0
-        if abs(x) < 0.014:
-            return shade(BONE, 0.35)
-        if machine and math.sin((y + 1) * 24) > 0.78:
-            return STEEL
-        if not machine and math.sin(21 * x + 13 * y) > 0.88:
-            return shade(BONE, 0.35)
-        for side in (-1, 1):
-            if ((x - 0.125 * side) / 0.125) ** 2 + ((y + 0.32) / 0.110) ** 2 < 1:
-                glowx = 0.035 * math.sin(0.9 * t)
-                if math.hypot(x - (0.125 * side + glowx), y + 0.32) < 0.028:
-                    return BONE
-                return mix((16, 18, 20), (70, 74, 78), 0.45)
-        if -0.06 < y < 0.02 and abs(x) < 0.035:
-            return shade(BONE, 0.3)
-        if 0.02 < y < 0.14 and ((x + 1) * 13 % 1) > 0.34:
-            return BONE if x < 0 else STEEL
-        if 0.14 < y < 0.20 and abs(x) < 0.22:
-            return BONE
-        return BONE if not machine else STEEL
-    if 0.20 < y < 0.31 and abs(x) < 0.19:
-        return shade(BONE, 0.35)
-    for side in (-1, 1):
-        if abs(y - 0.05) < 0.018 and 0.26 < abs(x) < 0.56:
-            return STEEL
-        if abs(x - 0.52 * side) < 0.018 and 0.05 < y < 0.40:
-            return STEEL
-        if math.hypot(x - 0.55 * side, y - 0.42) < 0.028:
-            return STEEL
-    return None
+    return _caja(_src.sample(x, y, t), None)
 
 
 def frame(t: float, cols: int = COLS, rows: int = ROWS) -> list[str]:
-    return _render_frame(sample, t, cols, rows)
+    """Atajo: el cuadro completo, ya con color, por si se quiere pegar directo."""
+    return _src.frame(t, cols, rows)
