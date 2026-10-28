@@ -247,18 +247,23 @@ dungeory tui --project sandbox
 dungeory tui --project sandbox --session 20261027-180325-6731
 ```
 
-![TUI de DUNGEORY](docs/tui.svg)
+![TUI de The Living Dungeon](docs/tui-living.svg)
 
-![Selector de modelos del módulo](docs/tui-model-picker.svg)
+![TUI con The Forgekeeper activo](docs/tui-living-active.svg)
 
-- **Brain** arriba a todo el ancho, con stack, ADRs, commit y versión.
-- Flujo horizontal: **The Gatekeeper → Spec Writer → Builder → [Seguridad / UX / UI /
-  Código] → Approver**.
-- **The Gatekeeper** está partido en dos sub-rectángulos: arriba una animación ASCII y
+- **THE ARCHITECT** (Brain) arriba a todo el ancho, con stack, ADRs, commit y versión.
+- Flujo horizontal: **THE GATEKEEPER → THE SCRIBE → THE FORGEKEEPER →
+  [THE INQUISITOR / THE ORACLE / THE ARTIFICER / THE EXAMINER] → THE ARBITER**.
+- **THE GATEKEEPER** está partido en dos sub-rectángulos: arriba su personaje y
   abajo el modelo conectado con punto verde más el cuadro de texto del request.
+- Los paneles usan el marco biselado de tres filetes del documento: filo exterior
+  claro/oscuro, hueco casi negro, segundo filete invertido y esquinas macizas.
 - Los cuatro revisores van apilados en una columna, en el orden pedido.
-- El color del borde indica el estado: verde OK, azul en curso, gris esperando, amarillo
-  pendiente de una fase futura, rojo bloqueado/fallo.
+- Cada panel intenta mostrar su personaje animado; los paneles demasiado pequeños
+  para el bisel usan el estilo grabado y su personaje se reduce a una tira de una celda.
+- El brillo del marco indica el módulo activo: el activo va a tono máximo y los demás
+  atenuados. El estado va en la segunda línea interior: verde OK, color del módulo en
+  RUNNING, ámbar PENDING, gris WAITING.
 - **Shift+Tab** (o Shift+←/→) cambia el módulo enfocado; **Tab** avanza.
 - El selector de modelos solo muestra el módulo actual, no todos los módulos.
 - **Ctrl+N** lleva el foco al cuadro de texto de The Gatekeeper. Escribe un request y
