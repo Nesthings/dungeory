@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from dungeory.brain import BrainContext, load_brain
+from dungeory.cast import CAST, cast
 from dungeory.config import ProjectConfig
 from dungeory.errors import DungeoryError, StoreError
 from dungeory.gates.deterministic import CIResult
@@ -29,6 +30,7 @@ class Status(StrEnum):
 class ModuleView:
     key: str
     title: str
+    role: str
     status: Status
     body: str
 
@@ -165,14 +167,16 @@ def _brain_view(brain: BrainContext | None, error: str | None) -> ModuleView:
     if error is not None:
         return ModuleView(
             key="brain",
-            title="BRAIN",
+            title=cast("brain").title,
+            role=cast("brain").role,
             status=Status.FAILED,
             body=f"No se pudo cargar el Brain:\n{error}",
         )
     if brain is None or brain.empty:
         return ModuleView(
             key="brain",
-            title="BRAIN",
+            title=cast("brain").title,
+            role=cast("brain").role,
             status=Status.WAITING,
             body="Brain vacío: no hay stack.md ni ADRs.",
         )
@@ -184,7 +188,8 @@ def _brain_view(brain: BrainContext | None, error: str | None) -> ModuleView:
     body = header + brain.text
     return ModuleView(
         key="brain",
-        title="BRAIN",
+        title=cast("brain").title,
+        role=cast("brain").role,
         status=Status.OK,
         body=body,
     )
@@ -216,16 +221,22 @@ def build_dashboard(
 
     if state is None:
         modules = {
-            key: ModuleView(key, title, Status.WAITING, "Sin sesión.")
-            for key, title in (
-                ("entrada", "THE GATEKEEPER"),
-                ("spec", "SPEC WRITER"),
-                ("builder", "BUILDER"),
-                ("security", "SEGURIDAD"),
-                ("ux", "UX"),
-                ("ui", "UI"),
-                ("code", "CÓDIGO"),
-                ("approver", "APPROVER"),
+            key: ModuleView(
+                key,
+                CAST[key].title,
+                CAST[key].role,
+                Status.WAITING,
+                "Sin sesión.",
+            )
+            for key in (
+                "entrada",
+                "spec",
+                "builder",
+                "security",
+                "ux",
+                "ui",
+                "code",
+                "approver",
             )
         }
         return DashboardView(
@@ -344,36 +355,45 @@ def build_dashboard(
 
     pending_body = "Pendiente para una fase posterior."
     modules = {
-        "entrada": ModuleView("entrada", "THE GATEKEEPER", entry_status, entry_body),
-        "spec": ModuleView("spec", "SPEC WRITER", spec_status, spec_body),
+        "entrada": ModuleView(
+            "entrada", CAST["entrada"].title, CAST["entrada"].role, entry_status, entry_body
+        ),
+        "spec": ModuleView("spec", CAST["spec"].title, CAST["spec"].role, spec_status, spec_body),
         "builder": ModuleView(
             "builder",
-            "BUILDER",
+            CAST["builder"].title,
+            CAST["builder"].role,
             builder_status,
             "\n".join(builder_lines),
         ),
         "security": ModuleView(
             "security",
-            "SEGURIDAD",
+            CAST["security"].title,
+            CAST["security"].role,
             Status.PENDING,
             "Revisor de seguridad\n" + pending_body,
         ),
         "ux": ModuleView(
             "ux",
-            "UX",
+            CAST["ux"].title,
+            CAST["ux"].role,
             Status.PENDING,
             "Revisor UX con screenshots\n" + pending_body,
         ),
         "ui": ModuleView(
             "ui",
-            "UI",
+            CAST["ui"].title,
+            CAST["ui"].role,
             Status.PENDING,
             "Revisor UI con screenshots\n" + pending_body,
         ),
-        "code": ModuleView("code", "CÓDIGO", code_status, code_body),
+        "code": ModuleView(
+            "code", CAST["code"].title, CAST["code"].role, code_status, code_body
+        ),
         "approver": ModuleView(
             "approver",
-            "APPROVER",
+            CAST["approver"].title,
+            CAST["approver"].role,
             approver_status,
             "\n".join(approver_lines),
         ),
@@ -384,6 +404,7 @@ def build_dashboard(
                 modules[key] = ModuleView(
                     key,
                     modules[key].title,
+                    modules[key].role,
                     failure,
                     modules[key].body + f"\n\n{stage_label}",
                 )

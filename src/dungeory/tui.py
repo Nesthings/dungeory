@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import importlib
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -13,6 +15,8 @@ from textual.widget import Widget
 from textual.widgets import Footer, Header, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
+from dungeory.bevel import render_frame
+from dungeory.cast import cast
 from dungeory.config import (
     ModelTarget,
     ProjectConfig,
@@ -24,59 +28,18 @@ from dungeory.credentials import env_names_for, provider_connected
 from dungeory.schemas import Request
 from dungeory.state import SessionState
 from dungeory.store import SessionStore
-from dungeory.tui_data import DashboardView, ModuleView, build_dashboard
+from dungeory.tui_data import DashboardView, ModuleView, Status, build_dashboard
 
-STATUS_CLASSES = (
-    "st-ok",
-    "st-running",
-    "st-waiting",
-    "st-blocked",
-    "st-failed",
-    "st-pending",
-)
-MAIN_MODULES = (
-    ("entrada", "THE GATEKEEPER"),
-    ("spec", "SPEC WRITER"),
-    ("builder", "BUILDER"),
-)
-REVIEWERS = (
-    ("security", "SEGURIDAD"),
-    ("ux", "UX"),
-    ("ui", "UI"),
-    ("code", "CÓDIGO"),
-)
-
-GATE_FRAMES = (
-    r"""
-      .-----------.
-     /   o     o   \
-    |       ^       |
-     \   \_____/   /
-      '-----------'
-""",
-    r"""
-      .-----------.
-     /   -     -   \
-    |       ^       |
-     \   \_____/   /
-      '-----------'
-""",
-    r"""
-      .-----------.
-     /   O     O   \
-    |       ^       |
-     \   \_____/   /
-      '-----------'
-""",
-    r"""
-      .-----------.
-     /   u     u   \
-    |       o       |
-     \   \_____/   /
-      '-----------'
-""",
-)
-
+MAIN_MODULES = ("entrada", "spec", "builder")
+REVIEWERS = ("security", "ux", "ui", "code")
+STATUS_COLORS = {
+    "ok": "#3fb950",
+    "running": "#58a6ff",
+    "waiting": "#8b949e",
+    "blocked": "#f85149",
+    "failed": "#f85149",
+    "pending": "#d29922",
+}
 
 @dataclass(frozen=True)
 class AgentOption:
@@ -114,6 +77,49 @@ MODULE_ROLE = {module: role for _key, module, _label, role, _impl in AGENT_MODUL
 MODULE_LABEL = {module: label for _key, module, label, _role, _impl in AGENT_MODULES}
 
 
+class Bevel(Static):
+    def refresh_frame(self) -> None:
+        width = max(1, self.size.width)
+        height = max(1, self.size.height)
+        active = bool(getattr(self.parent, "active", False))
+        engraved = width < 24 or height < 8
+        self.update(
+            render_frame(
+                width,
+                height,
+                active=active,
+                engraved=engraved,
+            )
+        )
+
+    def on_resize(self) -> None:
+        self.refresh_frame()
+
+
+class CharacterView(Static):
+    def __init__(self, character_key: str, **kwargs: Any) -> None:
+        super().__init__("", **kwargs)
+        self.character_key = character_key
+        self.character = importlib.import_module(
+            f"dungeory.characters.{cast(character_key).character}"
+        )
+
+    def advance(self, t: float) -> None:
+        width = max(1, self.size.width)
+        height = max(1, self.size.height)
+        if width < 6 or height < 1:
+            self.update("")
+            return
+        lines = self.character.frame(t, cols=width, rows=height)
+        content = Text.from_ansi("\n".join(lines))
+        content.no_wrap = True
+        content.overflow = "crop"
+        self.update(content)
+
+    def on_resize(self) -> None:
+        self.advance(time.monotonic())
+
+
 class ModulePanel(Container):
     can_focus = True
 
@@ -126,6 +132,13 @@ class ModulePanel(Container):
     ) -> None:
         super().__init__(*children, id=id, classes=classes)
         self.module_key = module_key
+        self.active = False
+
+    def set_active(self, active: bool) -> None:
+        if self.active != active:
+            self.active = active
+            for bevel in self.query(Bevel):
+                bevel.refresh_frame()
 
     def on_click(self) -> None:
         self.focus()
@@ -197,7 +210,7 @@ class ModelPicker(ModalScreen[ModelTarget | None]):
 
 
 class DungeoryTUI(App[None]):
-    TITLE = "DUNGEORY"
+    TITLE = "THE LIVING DUNGEON"
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
         Binding("tab", "next_module", "Siguiente módulo", priority=True),
         Binding("shift+tab", "prev_module", "Módulo anterior", priority=True),
@@ -211,7 +224,7 @@ class DungeoryTUI(App[None]):
     CSS = """
     Screen {
         layout: vertical;
-        background: #0d1117;
+        background: #050706;
         color: #e6edf3;
     }
     Header {
@@ -225,9 +238,23 @@ class DungeoryTUI(App[None]):
     #brain-panel {
         height: 12;
         width: 100%;
-        border: round #3fb950;
-        background: #11161d;
-        padding: 0 1;
+        border: none;
+        background: #050706;
+    }
+    .bevel {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        background: #050706;
+    }
+    .module-content {
+        margin: 2 2;
+        width: 100%;
+        height: 100%;
+        background: #050706;
+    }
+    #brain-panel .module-content {
+        margin: 2 2;
     }
     #brain-title {
         height: 1;
@@ -247,9 +274,8 @@ class DungeoryTUI(App[None]):
     .module {
         width: 1fr;
         height: 1fr;
-        border: round #30363d;
-        background: #11161d;
-        padding: 0 1;
+        border: none;
+        background: #050706;
         margin: 0 1;
     }
     #reviewers {
@@ -262,12 +288,14 @@ class DungeoryTUI(App[None]):
         width: 100%;
         height: 1fr;
         margin: 0 0 1 0;
-        padding: 0 1;
+    }
+    #reviewers .module-content {
+        margin: 1 1;
     }
     .module-title {
         height: 1;
         text-style: bold;
-        color: #58a6ff;
+        color: #e6dfc9;
     }
     .module-status {
         height: 1;
@@ -277,6 +305,21 @@ class DungeoryTUI(App[None]):
     }
     .module-body {
         width: 100%;
+    }
+    .character {
+        height: 8;
+        width: 100%;
+        background: #050706;
+    }
+    #reviewers .character {
+        height: 1;
+    }
+    #brain-panel .character {
+        height: 3;
+    }
+    .gate-character {
+        height: 1fr;
+        background: #050706;
     }
     #gate-top {
         height: 1fr;
@@ -323,14 +366,6 @@ class DungeoryTUI(App[None]):
         color: #3fb950;
         padding: 0 1;
     }
-    .st-ok { border: round #3fb950; }
-    .st-running { border: round #58a6ff; }
-    .st-waiting { border: round #8b949e; }
-    .st-blocked { border: round #f85149; }
-    .st-failed { border: round #f85149; }
-    .st-pending { border: round #d29922; }
-    .module:focus { border: round #f0f6fc; }
-    #brain-panel:focus { border: round #f0f6fc; }
     ModelPicker {
         align: center middle;
         background: #000000 60%;
@@ -380,7 +415,6 @@ class DungeoryTUI(App[None]):
         self.module_agent = {item.module: item.key for item in self.agents}
         self.selected_agent = agent if agent in self.agents_by_key else DEFAULT_AGENT
         self.current_module = self.agents_by_key[self.selected_agent].module
-        self.gate_frame = 0
         self.sub_title = f"{project.slug}  ·  {session_id or 'última sesión'}"
 
     def _build_agents(self) -> tuple[AgentOption, ...]:
@@ -405,47 +439,63 @@ class DungeoryTUI(App[None]):
     def module_block(
         self,
         key: str,
-        title: str,
         *,
         extra_class: str = "",
     ) -> ComposeResult:
         classes = f"module {extra_class}".strip()
         with ModulePanel(key, id=f"module-{key}", classes=classes):
-            yield Static(title, id=f"title-{key}", classes="module-title")
-            yield Static("…", id=f"status-{key}", classes="module-status")
-            with VerticalScroll(classes="module-body-scroll", can_focus=False):
-                yield Static("Cargando…", id=f"body-{key}", classes="module-body")
+            yield Bevel(classes="bevel")
+            with Container(classes="module-content"):
+                yield Static(
+                    cast(key).title, id=f"title-{key}", classes="module-title"
+                )
+                yield Static("…", id=f"status-{key}", classes="module-status")
+                with VerticalScroll(classes="module-body-scroll", can_focus=False):
+                    yield Static(
+                        "Cargando…", id=f"body-{key}", classes="module-body"
+                    )
+                yield CharacterView(key, classes="character")
 
     def gatekeeper_block(self) -> ComposeResult:
         with ModulePanel("entrada", id="module-entrada", classes="module gatekeeper"):
-            yield Static("THE GATEKEEPER", id="title-entrada", classes="module-title")
-            yield Static("…", id="status-entrada", classes="module-status")
-            with Container(id="gate-top"):
-                yield Static(GATE_FRAMES[0], id="gate-ascii")
-            with Container(id="gate-bottom"):
-                yield Static("", id="gate-model")
-                yield Static("REQUEST", classes="gate-request-label")
-                yield Input(
-                    placeholder="Escribe el request y pulsa Enter…",
-                    id="request-input",
+            yield Bevel(classes="bevel")
+            with Container(classes="module-content"):
+                yield Static(
+                    cast("entrada").title,
+                    id="title-entrada",
+                    classes="module-title",
                 )
+                yield Static("…", id="status-entrada", classes="module-status")
+                with Container(id="gate-top"):
+                    yield CharacterView("entrada", id="gate-ascii", classes="gate-character")
+                with Container(id="gate-bottom"):
+                    yield Static("", id="gate-model")
+                    yield Static("REQUEST", classes="gate-request-label")
+                    yield Input(
+                        placeholder="Escribe el request y pulsa Enter…",
+                        id="request-input",
+                    )
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         with ModulePanel("brain", id="brain-panel"):
-            yield Static("BRAIN", id="brain-title")
-            with VerticalScroll(id="brain-scroll", can_focus=False):
-                yield Static("Cargando Brain…", id="brain-body")
+            yield Bevel(classes="bevel")
+            with Container(classes="module-content"):
+                yield Static(cast("brain").title, id="brain-title")
+                yield Static("…", id="status-brain", classes="module-status")
+                with VerticalScroll(id="brain-scroll", can_focus=False):
+                    yield Static("Cargando Brain…", id="brain-body")
+                yield CharacterView("brain", classes="character brain-character")
         with Horizontal(id="flow"):
-            for key, title in MAIN_MODULES:
+            for key in MAIN_MODULES:
                 if key == "entrada":
                     yield from self.gatekeeper_block()
                 else:
-                    yield from self.module_block(key, title)
+                    yield from self.module_block(key)
             with Vertical(id="reviewers"):
-                for key, title in REVIEWERS:
-                    yield from self.module_block(key, title, extra_class="reviewer")
-            yield from self.module_block("approver", "APPROVER")
+                for key in REVIEWERS:
+                    yield from self.module_block(key, extra_class="reviewer")
+            yield from self.module_block("approver")
         yield Static("Cargando sesión…", id="status-bar")
         yield Static("", id="agent-bar")
         yield Footer()
@@ -454,11 +504,14 @@ class DungeoryTUI(App[None]):
         self.refresh_view()
         self._update_agent_bar()
         self._update_gate_model()
-        self.call_after_refresh(
-            self._focus_panel, self.agents_by_key[self.selected_agent].module
-        )
+        current = self.agents_by_key[self.selected_agent].module
+        self.call_after_refresh(self._activate_module, current)
         self.set_interval(self.refresh_seconds, self.refresh_view)
-        self.set_interval(0.45, self._animate_gate)
+        self.set_interval(0.12, self._animate_characters)
+
+    def _set_active_panel(self, key: str) -> None:
+        for panel in self._panels():
+            panel.set_active(panel.module_key == key)
 
     def _panel(self, key: str) -> ModulePanel:
         container_id = "brain-panel" if key == "brain" else f"module-{key}"
@@ -469,6 +522,10 @@ class DungeoryTUI(App[None]):
             self._panel(key).focus()
         except Exception:
             return
+
+    def _activate_module(self, key: str) -> None:
+        self._set_active_panel(key)
+        self._focus_panel(key)
 
     def _panels(self) -> list[ModulePanel]:
         return list(self.query(ModulePanel))
@@ -507,6 +564,7 @@ class DungeoryTUI(App[None]):
 
     def module_focused(self, key: str) -> None:
         self.current_module = key
+        self._set_active_panel(key)
         agent_key = self.module_agent.get(key)
         if agent_key is None:
             return
@@ -521,6 +579,7 @@ class DungeoryTUI(App[None]):
             return
         self.selected_agent = key
         self.current_module = agent.module
+        self._set_active_panel(agent.module)
         self._focus_panel(agent.module)
         self._update_agent_bar()
         self._update_gate_model()
@@ -687,36 +746,36 @@ class DungeoryTUI(App[None]):
             )
         widget.update(text)
 
-    def _animate_gate(self) -> None:
-        self.gate_frame = (self.gate_frame + 1) % len(GATE_FRAMES)
-        try:
-            widget = self.query_one("#gate-ascii", Static)
-        except Exception:
-            return
-        widget.update(Text(GATE_FRAMES[self.gate_frame], justify="center"))
+    def _animate_characters(self) -> None:
+        t = time.monotonic()
+        for view in self.query(CharacterView):
+            view.advance(t)
 
     def action_refresh(self) -> None:
         self.refresh_view()
 
+    def _status_line(self, module: ModuleView) -> Text:
+        accent = STATUS_COLORS.get(module.status.value, "#8b949e")
+        if module.status is Status.RUNNING:
+            accent = cast(module.key).accent
+        status_text = Text()
+        status_text.append(module.status.value.upper(), style=f"bold {accent}")
+        status_text.append(f" · {module.role}", style="#8b949e")
+        return status_text
+
     def _set_module(self, module: ModuleView) -> None:
-        container = self.query_one(f"#module-{module.key}", Container)
-        for status_class in STATUS_CLASSES:
-            container.remove_class(status_class)
-        container.add_class(f"st-{module.status.value}")
         self.query_one(f"#title-{module.key}", Static).update(Text(module.title))
         self.query_one(f"#status-{module.key}", Static).update(
-            Text(module.status.value.upper())
+            self._status_line(module)
         )
         bodies = self.query(f"#body-{module.key}")
         if bodies:
             bodies.first(Static).update(Text(module.body))
 
     def update_view(self, view: DashboardView) -> None:
+        self.query_one("#brain-title", Static).update(Text(view.brain.title))
+        self.query_one("#status-brain", Static).update(self._status_line(view.brain))
         self.query_one("#brain-body", Static).update(Text(view.brain.body))
-        brain_panel = self.query_one("#brain-panel", Container)
-        for status_class in STATUS_CLASSES:
-            brain_panel.remove_class(status_class)
-        brain_panel.add_class(f"st-{view.brain.status.value}")
         for module in view.modules.values():
             self._set_module(module)
         self.query_one("#status-bar", Static).update(Text(view.status_bar))

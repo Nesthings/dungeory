@@ -7,7 +7,7 @@ from textual.widgets import Input
 
 from dungeory.config import ModelTarget, ProjectConfig
 from dungeory.store import SessionStore
-from dungeory.tui import DungeoryTUI, ModelPicker
+from dungeory.tui import DungeoryTUI, ModelPicker, ModulePanel
 from tests.support import ScriptedRunner, build_reviewing
 
 
@@ -37,11 +37,23 @@ def test_tui_renders_all_modules(
                 "approver",
             ):
                 assert app.query_one(f"#module-{key}")
-            assert "st-ok" in app.query_one("#module-builder").classes
-            assert "st-pending" in app.query_one("#module-security").classes
             assert str(app.query_one("#title-entrada").render()) == "THE GATEKEEPER"
+            assert str(app.query_one("#title-spec").render()) == "THE SCRIBE"
+            assert str(app.query_one("#title-builder").render()) == "THE FORGEKEEPER"
+            assert str(app.query_one("#title-security").render()) == "THE INQUISITOR"
+            assert str(app.query_one("#title-ux").render()) == "THE ORACLE"
+            assert str(app.query_one("#title-ui").render()) == "THE ARTIFICER"
+            assert str(app.query_one("#title-code").render()) == "THE EXAMINER"
+            assert str(app.query_one("#title-approver").render()) == "THE ARBITER"
+            assert str(app.query_one("#brain-title").render()) == "THE ARCHITECT"
+            assert "OK" in str(app.query_one("#status-builder").render())
+            assert "CONSTRUCCIÓN" in str(app.query_one("#status-builder").render())
+            assert "PENDING" in str(app.query_one("#status-security").render())
             assert app.query_one("#gate-top")
             assert app.query_one("#gate-bottom")
+            assert app.query_one("#module-builder Bevel")
+            assert app.query_one("#module-builder CharacterView")
+            assert app.query_one("#module-code", ModulePanel).active
             assert "hermes · opencode-go/glm-5.3" in str(
                 app.query_one("#gate-model").render()
             )
