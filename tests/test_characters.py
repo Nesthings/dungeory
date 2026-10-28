@@ -6,7 +6,7 @@ import re
 import pytest
 from rich.text import Text
 
-from dungeory.characters._base import fit_box
+from dungeory.characters.panel import caja_ajustada
 
 CHARACTERS = (
     "architect",
@@ -49,7 +49,7 @@ def test_character_tiny_size(name: str) -> None:
     [(160, 9), (25, 12), (20, 6), (40, 20), (4, 1), (4, 4)],
 )
 def test_fit_box_preserves_ratio_and_bounds(w: int, h: int) -> None:
-    cols, rows = fit_box(w, h, 54, 26)
+    cols, rows = caja_ajustada(w, h, 54, 26)
     assert 1 <= cols <= w
     assert 1 <= rows <= h
     ratio = cols / rows

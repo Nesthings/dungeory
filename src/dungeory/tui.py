@@ -18,7 +18,7 @@ from textual.widgets.option_list import Option
 
 from dungeory.bevel import render_frame
 from dungeory.cast import cast
-from dungeory.characters._base import fit_box
+from dungeory.characters.panel import caja_ajustada
 from dungeory.config import (
     ModelTarget,
     ProjectConfig,
@@ -113,7 +113,7 @@ class CharacterView(Static):
         if area_w < 4 or area_h < 1:
             self.update("")
             return
-        cols, rows = fit_box(area_w, area_h, self.character.COLS, self.character.ROWS)
+        cols, rows = caja_ajustada(area_w, area_h, self.character.COLS, self.character.ROWS)
         lines = self.character.frame(t, cols=cols, rows=rows)
         content = Text.from_ansi("\n".join(lines))
         content.no_wrap = True
@@ -125,7 +125,7 @@ class CharacterView(Static):
             return
         area_w = max(1, self.size.width)
         area_h = max(1, self.size.height)
-        cols, rows = fit_box(area_w, area_h, self.character.COLS, self.character.ROWS)
+        cols, rows = caja_ajustada(area_w, area_h, self.character.COLS, self.character.ROWS)
         panel = self.parent
         while panel is not None and not isinstance(panel, ModulePanel):
             panel = panel.parent

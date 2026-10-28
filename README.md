@@ -260,7 +260,7 @@ dungeory tui --project sandbox --session 20261027-180325-6731
   claro/oscuro, hueco casi negro, segundo filete invertido y esquinas macizas.
 - Los cuatro revisores van apilados en una columna, en el orden pedido.
 - Cada panel intenta mostrar su personaje animado. El personaje se ajusta a la caja
-  mayor con su proporción natural (`54×26`) y se centra; nunca se estira.
+  mayor con la proporción natural de su módulo y se centra; nunca se estira.
 - Paneles con área de personaje menor de 9 filas muestran una versión compacta. Los
   revisores, por altura, quedan en una tira de 2×1 y el Architect en 8×4.
 - El brillo del marco indica el módulo activo: el activo va a tono máximo y los demás
