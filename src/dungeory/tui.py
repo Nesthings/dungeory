@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,10 +18,12 @@ from textual.widgets.option_list import Option
 
 from dungeory.bevel import render_frame
 from dungeory.cast import cast
+from dungeory.characters._base import fit_box
 from dungeory.config import (
     ModelTarget,
     ProjectConfig,
     RolesConfig,
+    dungeory_home,
     load_global,
     resolve_settings,
 )
@@ -105,19 +108,46 @@ class CharacterView(Static):
         )
 
     def advance(self, t: float) -> None:
-        width = max(1, self.size.width)
-        height = max(1, self.size.height)
-        if width < 6 or height < 1:
+        area_w = max(1, self.size.width)
+        area_h = max(1, self.size.height)
+        if area_w < 4 or area_h < 1:
             self.update("")
             return
-        lines = self.character.frame(t, cols=width, rows=height)
+        cols, rows = fit_box(area_w, area_h, self.character.COLS, self.character.ROWS)
+        lines = self.character.frame(t, cols=cols, rows=rows)
         content = Text.from_ansi("\n".join(lines))
         content.no_wrap = True
         content.overflow = "crop"
         self.update(content)
 
+    def _debug_layout(self) -> None:
+        if not os.environ.get("DUNGEORY_TUI_DEBUG"):
+            return
+        area_w = max(1, self.size.width)
+        area_h = max(1, self.size.height)
+        cols, rows = fit_box(area_w, area_h, self.character.COLS, self.character.ROWS)
+        panel = self.parent
+        while panel is not None and not isinstance(panel, ModulePanel):
+            panel = panel.parent
+        panel_w = panel.size.width if isinstance(panel, ModulePanel) else area_w
+        panel_h = panel.size.height if isinstance(panel, ModulePanel) else area_h
+        ratio = cols / rows if rows else 0.0
+        natural = self.character.COLS / self.character.ROWS
+        title = cast(self.character_key).title
+        line = (
+            f"{title:<16} panel {panel_w}x{panel_h}   área {area_w}x{area_h}   "
+            f"personaje {cols}x{rows}   natural {self.character.COLS}x{self.character.ROWS}   "
+            f"ratio {ratio:.2f} vs {natural:.2f}"
+        )
+        store = getattr(self.app, "store", None)
+        root = store.home if isinstance(store, SessionStore) else dungeory_home()
+        root.mkdir(parents=True, exist_ok=True)
+        with (root / "tui-debug.log").open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
     def on_resize(self) -> None:
         self.advance(time.monotonic())
+        self._debug_layout()
 
 
 class ModulePanel(Container):
@@ -307,25 +337,27 @@ class DungeoryTUI(App[None]):
         width: 100%;
     }
     .character {
-        height: 8;
+        height: 12;
         width: 100%;
         background: #050706;
+        content-align: center middle;
     }
     #reviewers .character {
         height: 1;
     }
     #brain-panel .character {
-        height: 3;
+        height: 4;
     }
     .gate-character {
         height: 1fr;
         background: #050706;
+        content-align: center middle;
     }
     #gate-top {
         height: 1fr;
-        border: round #30363d;
+        border: none;
         content-align: center middle;
-        background: #0d1117;
+        background: #050706;
     }
     #gate-ascii {
         width: 100%;
@@ -334,10 +366,10 @@ class DungeoryTUI(App[None]):
     }
     #gate-bottom {
         height: 8;
-        border: round #30363d;
-        background: #0d1117;
+        border: none;
+        background: #050706;
         padding: 0 1;
-        margin-top: 1;
+        margin-top: 0;
     }
     #gate-model {
         height: 1;
@@ -349,8 +381,8 @@ class DungeoryTUI(App[None]):
     }
     #request-input {
         height: 3;
-        border: round #58a6ff;
-        background: #11161d;
+        border: none;
+        background: #050706;
         color: #e6edf3;
         padding: 0 1;
     }

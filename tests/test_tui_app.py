@@ -138,3 +138,24 @@ def test_tui_entry_creates_session(
             assert loaded.stage.value == "received"
 
     asyncio.run(run())
+
+
+def test_tui_debug_layout(
+    store: SessionStore,
+    sandbox_project: ProjectConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = build_reviewing(store, sandbox_project, ScriptedRunner())
+    app = DungeoryTUI(store=store, project=sandbox_project, session_id=state.session_id)
+    monkeypatch.setenv("DUNGEORY_TUI_DEBUG", "1")
+
+    async def run() -> None:
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            log = app.store.home / "tui-debug.log"
+            assert log.is_file()
+            lines = [line for line in log.read_text().splitlines() if line]
+            assert any("THE ARCHITECT" in line for line in lines)
+            assert any("THE EXAMINER" in line for line in lines)
+
+    asyncio.run(run())
