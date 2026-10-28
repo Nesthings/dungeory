@@ -243,7 +243,7 @@ def build_dashboard(
             project=project.slug,
             session_id=None,
             stage="sin sesión",
-            status_bar=f"{project.slug}  ·  sin sesiones  ·  q salir",
+            status_bar=f"{project.slug}  ·  sin sesiones",
             brain=brain_module,
             modules=modules,
         )
@@ -411,8 +411,8 @@ def build_dashboard(
 
     pr_text = f"  ·  PR #{state.pr_number}" if state.pr_number else ""
     status_bar = (
-        f"{project.slug}  ·  {state.session_id}  ·  {stage_label}"
-        f"  ·  iter {state.iteration}/{state.max_iterations}{pr_text}  ·  q salir"
+        f"{project.slug}  ·  {stage_label}"
+        f"  ·  iter {state.iteration}/{state.max_iterations}{pr_text}"
     )
     return DashboardView(
         project=project.slug,

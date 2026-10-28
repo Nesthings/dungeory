@@ -270,6 +270,8 @@ dungeory tui --project sandbox --session 20261027-180325-6731
   RUNNING, ámbar PENDING, gris WAITING.
 - **Shift+Tab** (o Shift+←/→) cambia el módulo enfocado; **Tab** avanza.
 - El selector de modelos solo muestra el módulo actual, no todos los módulos.
+- La barra inferior es una sola línea: agente/modelo conectado + proyecto, estado,
+  iteración y PR. No hay footer ni ayudas duplicadas.
 - **Ctrl+N** lleva el foco al cuadro de texto de The Gatekeeper. Escribe un request y
   pulsa **Enter** para crear una sesión nueva; no lanza el pipeline automáticamente.
 - **Enter** sobre el módulo enfocado abre el despliegue de modelos disponibles para ese

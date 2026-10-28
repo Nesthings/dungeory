@@ -61,7 +61,7 @@ def test_tui_renders_all_modules(
                 app.query_one("#gate-model").render()
             )
             assert app.selected_agent == "code"
-            assert "Código conectado" in str(app.query_one("#agent-bar").render())
+            assert "Código conectado" in str(app.query_one("#status-bar").render())
 
     asyncio.run(run())
 
@@ -82,7 +82,7 @@ def test_tui_focus_agents_and_picker(
             assert app.selected_agent == "builder"
             assert app.current_module == "builder"
             assert getattr(app.focused, "module_key", None) == "builder"
-            assert "Builder conectado" in str(app.query_one("#agent-bar").render())
+            assert "Builder conectado" in str(app.query_one("#status-bar").render())
             assert "hermes · opencode-go/deepseek-v4-pro" in str(
                 app.query_one("#gate-model").render()
             )
@@ -91,7 +91,7 @@ def test_tui_focus_agents_and_picker(
             await pilot.pause()
             assert getattr(app.focused, "module_key", None) == "spec"
             assert app.selected_agent == "spec-writer"
-            assert "Spec Writer conectado" in str(app.query_one("#agent-bar").render())
+            assert "Spec Writer conectado" in str(app.query_one("#status-bar").render())
             await pilot.press("tab")
             await pilot.pause()
             assert getattr(app.focused, "module_key", None) == "builder"
@@ -107,7 +107,7 @@ def test_tui_focus_agents_and_picker(
             await pilot.pause()
             assert app.project.roles.builder.model == "deepseek-v4.1-flash"
             assert store.load_project("sandbox").roles.builder.model == "deepseek-v4.1-flash"
-            assert "Builder conectado" in str(app.query_one("#agent-bar").render())
+            assert "Builder conectado" in str(app.query_one("#status-bar").render())
             assert "hermes · opencode-go/deepseek-v4.1-flash" in str(
                 app.query_one("#gate-model").render()
             )
@@ -135,7 +135,7 @@ def test_tui_entry_creates_session(
             assert request_input.value == ""
             assert app.selected_agent == "spec-writer"
             assert "Spec Writer conectado" in str(
-                app.query_one("#agent-bar").render()
+                app.query_one("#status-bar").render()
             )
             loaded = store.load_state("sandbox", app.session_id or "")
             assert loaded.stage.value == "received"

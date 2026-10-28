@@ -13,7 +13,7 @@ from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widget import Widget
-from textual.widgets import Footer, Header, Input, OptionList, Static
+from textual.widgets import Header, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from dungeory.bevel import render_frame
@@ -261,10 +261,6 @@ class DungeoryTUI(App[None]):
         background: #161b22;
         color: #e6edf3;
     }
-    Footer {
-        background: #161b22;
-        color: #8b949e;
-    }
     #brain-panel {
         height: 12;
         width: 100%;
@@ -390,12 +386,6 @@ class DungeoryTUI(App[None]):
         height: 1;
         background: #161b22;
         color: #8b949e;
-        padding: 0 1;
-    }
-    #agent-bar {
-        height: 1;
-        background: #0d1f14;
-        color: #3fb950;
         padding: 0 1;
     }
     ModelPicker {
@@ -534,8 +524,6 @@ class DungeoryTUI(App[None]):
                     yield from self.module_block(key, extra_class="reviewer")
             yield from self.module_block("approver")
         yield Static("Cargando sesión…", id="status-bar")
-        yield Static("", id="agent-bar")
-        yield Footer()
 
     def on_mount(self) -> None:
         self.refresh_view()
@@ -719,12 +707,11 @@ class DungeoryTUI(App[None]):
             )
         if not agent.implemented:
             text.append("  (pendiente)", style="#d29922")
-        text.append(
-            "   Enter modelos  ·  Shift+Tab módulos  ·  Ctrl+N request  ·  r refrescar  ·  q salir",
-            style="#8b949e",
-        )
+        if self.last_view is not None:
+            text.append("  ·  ", style="#8b949e")
+            text.append(self.last_view.status_bar, style="#8b949e")
         try:
-            self.query_one("#agent-bar", Static).update(text)
+            self.query_one("#status-bar", Static).update(text)
         except Exception:
             return
 
@@ -810,12 +797,12 @@ class DungeoryTUI(App[None]):
             bodies.first(Static).update(Text(module.body))
 
     def update_view(self, view: DashboardView) -> None:
+        self.last_view = view
         self.query_one("#brain-title", Static).update(Text(view.brain.title))
         self.query_one("#status-brain", Static).update(self._status_line(view.brain))
         self.query_one("#brain-body", Static).update(Text(view.brain.body))
         for module in view.modules.values():
             self._set_module(module)
-        self.query_one("#status-bar", Static).update(Text(view.status_bar))
         self._update_agent_bar()
         self._update_gate_model()
         self.sub_title = f"{view.project}  ·  {view.session_id or 'sin sesión'}"
