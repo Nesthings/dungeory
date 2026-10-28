@@ -259,8 +259,10 @@ dungeory tui --project sandbox --session 20261027-180325-6731
 - Los paneles usan el marco biselado de tres filetes del documento: filo exterior
   claro/oscuro, hueco casi negro, segundo filete invertido y esquinas macizas.
 - Los cuatro revisores van apilados en una columna, en el orden pedido.
-- Cada panel intenta mostrar su personaje animado; los paneles demasiado pequeños
-  para el bisel usan el estilo grabado y su personaje se reduce a una tira de una celda.
+- Cada panel intenta mostrar su personaje animado. El personaje se ajusta a la caja
+  mayor con su proporción natural (`54×26`) y se centra; nunca se estira.
+- Paneles con área de personaje menor de 9 filas muestran una versión compacta. Los
+  revisores, por altura, quedan en una tira de 2×1 y el Architect en 8×4.
 - El brillo del marco indica el módulo activo: el activo va a tono máximo y los demás
   atenuados. El estado va en la segunda línea interior: verde OK, color del módulo en
   RUNNING, ámbar PENDING, gris WAITING.
@@ -275,6 +277,8 @@ dungeory tui --project sandbox --session 20261027-180325-6731
 - También puedes hacer clic en un módulo para enfocarlo; si tiene agente, lo selecciona.
 - `r` refresca, `q` sale. La TUI es de solo lectura salvo el alta de requests y refresca
   cada 2 segundos.
+- `DUNGEORY_TUI_DEBUG=1 dungeory tui ...` escribe `tui-debug.log` con panel, área,
+  personaje, tamaño natural y ratio para comprobar que no hay estiramiento.
 - Los revisores Seguridad/UX/UI aparecen como `pendiente`: ya tienen proveedor/modelo
   configurado, pero su revisión todavía no está implementada.
 
