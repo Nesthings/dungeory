@@ -77,6 +77,19 @@ def box(x: float, y: float, x1: float, y1: float, x2: float, y2: float) -> bool:
     return x1 <= x <= x2 and y1 <= y <= y2
 
 
+def fit_box(w: int, h: int, nat_cols: int, nat_rows: int) -> tuple[int, int]:
+    """Largest box of w x h with the character's cell ratio, centered by caller."""
+    if w <= 0 or h <= 0:
+        return 0, 0
+    if w / h > nat_cols / nat_rows:
+        rows = h
+        cols = max(1, round(h * nat_cols / nat_rows))
+    else:
+        cols = w
+        rows = max(1, round(w * nat_rows / nat_cols))
+    return min(cols, w), min(rows, h)
+
+
 def frame(sample: Sampler, t: float, cols: int = COLS, rows: int = ROWS) -> list[str]:
     cols = max(1, cols)
     rows = max(1, rows)

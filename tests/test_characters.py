@@ -6,6 +6,8 @@ import re
 import pytest
 from rich.text import Text
 
+from dungeory.characters._base import fit_box
+
 CHARACTERS = (
     "architect",
     "gatekeeper",
@@ -40,3 +42,16 @@ def test_character_tiny_size(name: str) -> None:
     lines = module.frame(0.0, cols=1, rows=1)
     assert len(lines) == 1
     assert len(ANSI.sub("", lines[0])) == 1
+
+
+@pytest.mark.parametrize(
+    ("w", "h"),
+    [(160, 9), (25, 12), (20, 6), (40, 20), (4, 1), (4, 4)],
+)
+def test_fit_box_preserves_ratio_and_bounds(w: int, h: int) -> None:
+    cols, rows = fit_box(w, h, 54, 26)
+    assert 1 <= cols <= w
+    assert 1 <= rows <= h
+    ratio = cols / rows
+    natural = 54 / 26
+    assert abs(ratio / natural - 1) <= 0.08
